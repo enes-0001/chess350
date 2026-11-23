@@ -298,3 +298,34 @@ button.link {
   background: var(--accent);
   color: var(--accent-text);
 }
+
+/* Handicap setup (S2-10) */
+.setup {
+  display: grid;
+  gap: 12px;
+}
+
+.setup-title {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.setup fieldset {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.setup legend {
+  padding: 0 4px;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.setup-problem {
+  color: var(--accent);
+  font-weight: 600;
+}

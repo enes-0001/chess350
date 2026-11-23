@@ -23,4 +23,17 @@ describe('fen helpers', () => {
     const g2 = new ChessGame(['e2e4', 'd7d5', 'e4d5']);
     expect(materialFromFen(g2.fen)).toMatchObject({ capturedBy: { white: '♟' }, diff: 1 });
   });
+
+  it('S2-10: handicap pieces are not "captured", but the balance shows the odds', () => {
+    const start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNB1KBNR w KQkq - 0 1'; // queen odds
+    expect(materialFromFen(start, start)).toEqual({
+      capturedBy: { white: '', black: '' },
+      diff: -9,
+    });
+    const g = ChessGame.fromFen(start, ['e2e4', 'd7d5', 'e4d5']);
+    expect(materialFromFen(g.fen, start)).toEqual({
+      capturedBy: { white: '♟', black: '' },
+      diff: -8,
+    });
+  });
 });

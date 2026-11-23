@@ -22,7 +22,6 @@ export function kingSquare(fen: string, color: Color): string | null {
 }
 
 const VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9 };
-const START: Record<string, number> = { q: 1, r: 2, b: 2, n: 2, p: 8 };
 const ORDER = ['q', 'r', 'b', 'n', 'p'] as const;
 const GLYPH = {
   white: { q: '♕', r: '♖', b: '♗', n: '♘', p: '♙' },
@@ -36,12 +35,12 @@ export interface Material {
   diff: number;
 }
 
-/**
- * Captured pieces are derived from what is missing compared with the start position.
- * After a promotion the counts can exceed the start; those are clamped to zero.
- */
-export function materialFromFen(fen: string): Material {
-  const count: Record<Color, Record<string, number>> = {
+const STANDARD_START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+type Counts = Record<Color, Record<string, number>>;
+
+function countPieces(fen: string): { count: Counts; diff: number } {
+  const count: Counts = {
     white: { q: 0, r: 0, b: 0, n: 0, p: 0 },
     black: { q: 0, r: 0, b: 0, n: 0, p: 0 },
   };
@@ -53,7 +52,21 @@ export function materialFromFen(fen: string): Material {
     count[color][t]! += 1;
     diff += (color === 'white' ? 1 : -1) * VALUE[t]!;
   }
+  return { count, diff };
+}
+
+/**
+ * Captured pieces are derived from what is missing compared with the start position
+ * (`startFen`, so pieces removed by a handicap are not shown as captured).
+ * After a promotion the counts can exceed the start; those are clamped to zero.
+ * `diff` is the real material balance, so a handicap shows as a lead for the receiving side.
+ */
+export function materialFromFen(fen: string, startFen: string = STANDARD_START): Material {
+  const { count, diff } = countPieces(fen);
+  const start = countPieces(startFen).count;
   const missing = (color: Color) =>
-    ORDER.map((t) => GLYPH[color][t].repeat(Math.max(0, START[t]! - count[color][t]!))).join('');
+    ORDER.map((t) => GLYPH[color][t].repeat(Math.max(0, start[color][t]! - count[color][t]!))).join(
+      '',
+    );
   return { capturedBy: { white: missing('black'), black: missing('white') }, diff };
 }

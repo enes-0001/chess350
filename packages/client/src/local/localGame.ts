@@ -1,5 +1,6 @@
 // Local (offline) game state (SDD §8.5; backlog S2-03, S2-04, S2-06).
 // A pure reducer over the UCI move list: all rules come from core's ChessGame.
+// `startFen` is null for a standard game, or the start position of a handicap game (S2-10).
 import { ChessGame, type Uci } from '@chess350/core';
 
 export interface LocalState {
@@ -8,38 +9,53 @@ export interface LocalState {
   redo: Uci[];
   /** Ply being reviewed, or null when showing the live position. */
   viewPly: number | null;
+  /** Start position: null = standard, otherwise a handicap position from core's handicapFen. */
+  startFen: string | null;
 }
 
 export type LocalAction =
   | { type: 'move'; uci: Uci }
   | { type: 'undo' }
   | { type: 'redo' }
-  | { type: 'reset' }
+  /** New game; `startFen` sets up a handicap game (omitted or null = standard start). */
+  | { type: 'reset'; startFen?: string | null }
   | { type: 'view'; ply: number | null };
 
-export const initialLocalState: LocalState = { moves: [], redo: [], viewPly: null };
+export const initialLocalState: LocalState = { moves: [], redo: [], viewPly: null, startFen: null };
+
+/** The game after `moves` (default: all live moves) from the state's start position. */
+export function gameOf(state: LocalState, moves: readonly Uci[] = state.moves): ChessGame {
+  return new ChessGame(moves, state.startFen ?? undefined);
+}
 
 export function localReducer(state: LocalState, action: LocalAction): LocalState {
   switch (action.type) {
     case 'move': {
       if (state.viewPly !== null) return state; // reviewing: board is read-only
-      const game = new ChessGame(state.moves);
+      const game = gameOf(state);
       if (game.outcomeByRules()) return state;
       if (!game.tryMove(action.uci).ok) return state;
-      return { moves: [...state.moves, action.uci], redo: [], viewPly: null };
+      return { ...state, moves: [...state.moves, action.uci], redo: [], viewPly: null };
     }
     case 'undo': {
       const last = state.moves.at(-1);
       if (last === undefined) return state;
-      return { moves: state.moves.slice(0, -1), redo: [last, ...state.redo], viewPly: null };
+      return {
+        ...state,
+        moves: state.moves.slice(0, -1),
+        redo: [last, ...state.redo],
+        viewPly: null,
+      };
     }
     case 'redo': {
       const [next, ...rest] = state.redo;
       if (next === undefined) return state;
-      return { moves: [...state.moves, next], redo: rest, viewPly: null };
+      return { ...state, moves: [...state.moves, next], redo: rest, viewPly: null };
     }
     case 'reset':
-      return initialLocalState;
+      return action.startFen
+        ? { ...initialLocalState, startFen: action.startFen }
+        : initialLocalState;
     case 'view': {
       if (action.ply === null) return { ...state, viewPly: null };
       const ply = Math.max(0, Math.min(action.ply, state.moves.length));
@@ -56,11 +72,14 @@ export function loadLocalState(): LocalState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return initialLocalState;
-    const parsed = JSON.parse(raw) as { moves?: unknown; redo?: unknown };
+    const parsed = JSON.parse(raw) as { moves?: unknown; redo?: unknown; startFen?: unknown };
     const moves = Array.isArray(parsed.moves) ? parsed.moves.map(String) : [];
     const redo = Array.isArray(parsed.redo) ? parsed.redo.map(String) : [];
-    new ChessGame([...moves, ...redo]); // throws if the stored data is not a valid game
-    return { moves, redo, viewPly: null };
+    // Games saved before S2-10 have no startFen: they are standard games.
+    const startFen = typeof parsed.startFen === 'string' ? parsed.startFen : null;
+    // Throws if the stored data is not a valid game (bad FEN or a move that does not fit it).
+    new ChessGame([...moves, ...redo], startFen ?? undefined);
+    return { moves, redo, viewPly: null, startFen };
   } catch {
     return initialLocalState;
   }
@@ -68,7 +87,8 @@ export function loadLocalState(): LocalState {
 
 export function saveLocalState(state: LocalState): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ moves: state.moves, redo: state.redo }));
+    const { moves, redo, startFen } = state;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ moves, redo, startFen }));
   } catch {
     // Storage unavailable (private mode, quota): the game still works, it just won't survive a reload.
   }

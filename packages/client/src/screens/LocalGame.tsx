@@ -1,14 +1,37 @@
 // Local game screen (SDD §8.5): two players on one device, works offline.
 // F12 local play · F13 undo/redo · F14 flip · F22 step through moves · F24 PGN export.
-import { ChessGame, pgnDate, type Color } from '@chess350/core';
+// S2-10 handicap games (proposed, pending client approval): see HandicapSetup.
+import { ChessGame, handicapFen, isRemovableSquare, pgnDate, type Color } from '@chess350/core';
 import { useEffect, useMemo, useReducer, useState } from 'react';
 import { Board } from '../components/Board';
 import { CapturedPieces } from '../components/CapturedPieces';
+import {
+  HandicapSetup,
+  initialSetup,
+  removedSquares,
+  type HandicapSetupState,
+} from '../components/HandicapSetup';
 import { MoveList } from '../components/MoveList';
 import { downloadText } from '../lib/download';
 import { kingSquare, materialFromFen } from '../lib/fen';
 import { statusText } from '../lib/gameText';
-import { loadLocalState, localReducer, saveLocalState } from '../local/localGame';
+import { gameOf, loadLocalState, localReducer, saveLocalState } from '../local/localGame';
+
+/** FEN of a setup; handicapFen only fails for kings / non-start squares, which the UI never sends. */
+function setupFen(setup: HandicapSetupState): string {
+  const r = handicapFen(removedSquares(setup));
+  if (!r.ok) throw new Error(`cannot remove ${r.square}`);
+  return r.fen;
+}
+
+/** "White plays without ♕." for the side panel, from what the start position lacks. */
+function handicapText(startFen: string): string {
+  const { capturedBy } = materialFromFen(startFen);
+  const parts: string[] = [];
+  if (capturedBy.black) parts.push(`White plays without ${capturedBy.black}`);
+  if (capturedBy.white) parts.push(`Black plays without ${capturedBy.white}`);
+  return `Handicap game: ${parts.join('; ') || 'custom start position'}.`;
+}
 
 const TERMINATION_PGN: Record<string, string> = {
   checkmate: 'Normal',
@@ -22,17 +45,23 @@ export function LocalGame() {
   const [state, dispatch] = useReducer(localReducer, undefined, loadLocalState);
   const [manualOrientation, setManualOrientation] = useState<Color>('white');
   const [autoFlip, setAutoFlip] = useState(false);
+  /** Non-null while the new-game (handicap) setup is open; the board then shows its preview. */
+  const [setup, setSetup] = useState<HandicapSetupState | null>(null);
 
-  const live = useMemo(() => new ChessGame(state.moves), [state.moves]);
+  const live = useMemo(() => gameOf(state), [state]);
   const shownPly = state.viewPly ?? live.ply;
   const shown = useMemo(
-    () => (state.viewPly === null ? live : new ChessGame(state.moves.slice(0, state.viewPly))),
-    [live, state.moves, state.viewPly],
+    () => (state.viewPly === null ? live : gameOf(state, state.moves.slice(0, state.viewPly))),
+    [live, state],
   );
+  const previewFen = setup ? setupFen(setup) : null;
+  const previewOutcome = previewFen ? ChessGame.fromFen(previewFen).outcomeByRules() : null;
   const outcome = live.outcomeByRules();
   const reviewing = state.viewPly !== null;
   const orientation: Color = autoFlip ? live.turn : manualOrientation;
-  const material = materialFromFen(shown.fen);
+  const material = previewFen
+    ? materialFromFen(previewFen, previewFen)
+    : materialFromFen(shown.fen, state.startFen ?? undefined);
   const lastRecord = shown.history.at(-1);
   const status = statusText(live.turn, live.inCheck(), outcome);
 
@@ -53,15 +82,28 @@ export function LocalGame() {
     return () => window.removeEventListener('keydown', onKey);
   }, [shownPly]);
 
+  const confirmDiscard = () =>
+    live.ply === 0 ||
+    outcome !== null ||
+    window.confirm('Start a new game? The current game will be lost.');
+
   const newGame = () => {
-    if (
-      live.ply > 0 &&
-      !outcome &&
-      !window.confirm('Start a new game? The current game will be lost.')
-    ) {
-      return;
-    }
-    dispatch({ type: 'reset' });
+    if (confirmDiscard()) dispatch({ type: 'reset' });
+  };
+
+  const startSetupGame = () => {
+    if (!setup || !confirmDiscard()) return;
+    const removed = removedSquares(setup);
+    dispatch({ type: 'reset', startFen: removed.length > 0 ? setupFen(setup) : null });
+    setSetup(null);
+  };
+
+  const toggleCustomSquare = (square: string) => {
+    if (setup?.choice !== 'custom' || !isRemovableSquare(square)) return;
+    const custom = setup.custom.includes(square)
+      ? setup.custom.filter((sq) => sq !== square)
+      : [...setup.custom, square];
+    setSetup({ ...setup, custom });
   };
 
   const exportPgn = () => {
@@ -86,13 +128,17 @@ export function LocalGame() {
         <CapturedPieces material={material} side={top} />
         <Board
           id="local"
-          fen={shown.fen}
+          fen={previewFen ?? shown.fen}
           orientation={orientation}
-          movable={reviewing || outcome ? null : live.turn}
+          movable={setup || reviewing || outcome ? null : live.turn}
           lastMove={
-            lastRecord ? { from: lastRecord.uci.slice(0, 2), to: lastRecord.uci.slice(2, 4) } : null
+            !setup && lastRecord
+              ? { from: lastRecord.uci.slice(0, 2), to: lastRecord.uci.slice(2, 4) }
+              : null
           }
-          checkSquare={shown.inCheck() ? kingSquare(shown.fen, shown.turn) : null}
+          checkSquare={!setup && shown.inCheck() ? kingSquare(shown.fen, shown.turn) : null}
+          onEditSquare={setup?.choice === 'custom' ? toggleCustomSquare : undefined}
+          markedSquares={setup?.choice === 'custom' ? setup.custom : []}
           legalMovesFrom={(sq) => live.legalMovesFrom(sq)}
           onMove={(uci) => {
             const ok = live.legalMovesFrom(uci.slice(0, 2)).includes(uci);
@@ -104,74 +150,107 @@ export function LocalGame() {
       </div>
 
       <aside className="card game-side">
-        <p
-          role="status"
-          aria-live="polite"
-          className={outcome ? 'status over' : 'status'}
-          data-testid="status"
-        >
-          {status}
-        </p>
+        {setup ? (
+          <HandicapSetup
+            value={setup}
+            onChange={setSetup}
+            problem={
+              previewOutcome
+                ? 'This position is already a draw (not enough material to mate). Keep more pieces.'
+                : null
+            }
+            onStart={startSetupGame}
+            onCancel={() => setSetup(null)}
+          />
+        ) : (
+          <>
+            <p
+              role="status"
+              aria-live="polite"
+              className={outcome ? 'status over' : 'status'}
+              data-testid="status"
+            >
+              {status}
+            </p>
 
-        {reviewing && (
-          <p className="review-banner">
-            Viewing move {shownPly} of {live.ply}.{' '}
+            {reviewing && (
+              <p className="review-banner">
+                Viewing move {shownPly} of {live.ply}.{' '}
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => dispatch({ type: 'view', ply: null })}
+                >
+                  Back to the game
+                </button>
+              </p>
+            )}
+
+            <div className="controls">
+              <button
+                type="button"
+                onClick={() => dispatch({ type: 'undo' })}
+                disabled={state.moves.length === 0}
+              >
+                ↶ Undo
+              </button>
+              <button
+                type="button"
+                onClick={() => dispatch({ type: 'redo' })}
+                disabled={state.redo.length === 0}
+              >
+                ↷ Redo
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setManualOrientation(manualOrientation === 'white' ? 'black' : 'white')
+                }
+                disabled={autoFlip}
+              >
+                ⇅ Flip
+              </button>
+              <button type="button" className="secondary" onClick={newGame}>
+                New game
+              </button>
+            </div>
+
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={autoFlip}
+                onChange={(e) => setAutoFlip(e.target.checked)}
+              />
+              Flip the board after each move
+            </label>
+
+            <MoveList
+              sans={live.history.map((m) => m.san)}
+              currentPly={shownPly}
+              onSelect={(ply) => dispatch({ type: 'view', ply })}
+            />
+
             <button
               type="button"
-              className="link"
-              onClick={() => dispatch({ type: 'view', ply: null })}
+              className="secondary"
+              onClick={exportPgn}
+              disabled={live.ply === 0}
             >
-              Back to the game
+              ⤓ Download PGN
             </button>
-          </p>
+            <button type="button" className="secondary" onClick={() => setSetup(initialSetup)}>
+              ♟ Handicap game…
+            </button>
+            {state.startFen && (
+              <p className="muted small" data-testid="handicap">
+                {handicapText(state.startFen)}
+              </p>
+            )}
+            <p className="muted small">
+              Local mode works offline. Your game is kept if you reload.
+            </p>
+          </>
         )}
-
-        <div className="controls">
-          <button
-            type="button"
-            onClick={() => dispatch({ type: 'undo' })}
-            disabled={state.moves.length === 0}
-          >
-            ↶ Undo
-          </button>
-          <button
-            type="button"
-            onClick={() => dispatch({ type: 'redo' })}
-            disabled={state.redo.length === 0}
-          >
-            ↷ Redo
-          </button>
-          <button
-            type="button"
-            onClick={() => setManualOrientation(manualOrientation === 'white' ? 'black' : 'white')}
-            disabled={autoFlip}
-          >
-            ⇅ Flip
-          </button>
-          <button type="button" className="secondary" onClick={newGame}>
-            New game
-          </button>
-        </div>
-
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={autoFlip}
-            onChange={(e) => setAutoFlip(e.target.checked)}
-          />
-          Flip the board after each move
-        </label>
-
-        <MoveList
-          sans={live.history.map((m) => m.san)}
-          currentPly={shownPly}
-          onSelect={(ply) => dispatch({ type: 'view', ply })}
-        />
-
-        <button type="button" className="secondary" onClick={exportPgn} disabled={live.ply === 0}>
-          ⤓ Download PGN
-        </button>
-        <p className="muted small">Local mode works offline. Your game is kept if you reload.</p>
       </aside>
     </div>
   );
