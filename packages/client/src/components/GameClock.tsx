@@ -10,28 +10,33 @@ interface Props {
   side: Color;
   ms: number;
   running: boolean;
+  /** When `ms` was measured, on the same scale as `now()`. */
   receivedAt: number;
+  /** Time source: performance.now (online, monotonic) or Date.now (local, survives reloads). */
+  now?: () => number;
 }
 
-export function GameClock({ side, ms, running, receivedAt }: Props) {
-  const [now, setNow] = useState(() => performance.now());
+const defaultNow = () => performance.now();
+
+export function GameClock({ side, ms, running, receivedAt, now: clockNow = defaultNow }: Props) {
+  const [now, setNow] = useState(clockNow);
 
   useEffect(() => {
     if (!running) return;
     let frame = 0;
     const tick = () => {
-      setNow(performance.now());
+      setNow(clockNow());
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     // Background tabs pause animation frames; recompute as soon as the tab is visible again.
-    const onVisible = () => setNow(performance.now());
+    const onVisible = () => setNow(clockNow());
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       cancelAnimationFrame(frame);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [running]);
+  }, [running, clockNow]);
 
   const shown = running ? ms - Math.max(0, now - receivedAt) : ms;
   const classes = ['clock', running ? 'running' : '', shown < LOW_TIME_MS ? 'low' : '']

@@ -3,23 +3,23 @@
 // Handicap (S2-10, proposed, ADR-015): presets only here; the server builds the position.
 import {
   C2S,
-  CUSTOM_LIMITS,
   HANDICAP_PRESETS,
-  TIME_PRESETS,
   HANDICAP_PRESET_IDS,
   presetSquares,
   type Color,
   type HandicapPreset,
   type RoomCreateResult,
-  type TimeControl,
 } from '@chess350/core';
 import { useState, type FormEvent } from 'react';
 import { connect, request, saveToken } from '../online/connection';
+import {
+  TimeControlFields,
+  clockSetupValid,
+  initialClockSetup,
+  timeControlOf,
+} from './TimeControlFields';
 
 type ColorChoice = 'white' | 'random' | 'black';
-
-/** 'untimed', a TIME_PRESETS id, or 'custom'. */
-type ClockChoice = string;
 
 const COLORS: { value: ColorChoice; label: string }[] = [
   { value: 'white', label: 'White' },
@@ -37,22 +37,7 @@ export function CreateGameDialog({
   const [color, setColor] = useState<ColorChoice>('random');
   const [handicap, setHandicap] = useState<HandicapPreset | 'none'>('none');
   const [giver, setGiver] = useState<Color>('white');
-  const [clock, setClock] = useState<ClockChoice>('untimed');
-  const [minutes, setMinutes] = useState(10);
-  const [increment, setIncrement] = useState(0);
-
-  const timeControl = (): TimeControl | null => {
-    if (clock === 'untimed') return null;
-    if (clock === 'custom') return { initialMs: minutes * 60_000, incrementMs: increment * 1000 };
-    return TIME_PRESETS.find((p) => p.id === clock)?.timeControl ?? null;
-  };
-  const customValid =
-    Number.isInteger(minutes) &&
-    Number.isInteger(increment) &&
-    minutes >= CUSTOM_LIMITS.minMinutes &&
-    minutes <= CUSTOM_LIMITS.maxMinutes &&
-    increment >= CUSTOM_LIMITS.minIncrementSeconds &&
-    increment <= CUSTOM_LIMITS.maxIncrementSeconds;
+  const [clock, setClock] = useState(initialClockSetup);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -63,7 +48,7 @@ export function CreateGameDialog({
     const socket = connect();
     const ack = await request<RoomCreateResult>(socket, C2S.roomCreate, {
       color,
-      timeControl: timeControl(),
+      timeControl: timeControlOf(clock),
       removed: handicap === 'none' ? [] : presetSquares(handicap, giver),
     });
     socket.close();
@@ -127,62 +112,14 @@ export function CreateGameDialog({
           </div>
         )}
       </fieldset>
-      <fieldset>
-        <legend>Clock</legend>
-        {[
-          { id: 'untimed', label: 'Untimed' },
-          ...TIME_PRESETS.map((p) => ({ id: p.id, label: `${p.label} (${p.category})` })),
-          { id: 'custom', label: 'Custom' },
-        ].map((c) => (
-          <label key={c.id} className="check">
-            <input
-              type="radio"
-              name="clock"
-              value={c.id}
-              checked={clock === c.id}
-              onChange={() => setClock(c.id)}
-            />
-            {c.label}
-          </label>
-        ))}
-        {clock === 'custom' && (
-          <div className="row">
-            <label>
-              Minutes{' '}
-              <input
-                type="number"
-                min={CUSTOM_LIMITS.minMinutes}
-                max={CUSTOM_LIMITS.maxMinutes}
-                value={minutes}
-                onChange={(e) => setMinutes(e.target.valueAsNumber)}
-              />
-            </label>
-            <label>
-              Increment (s){' '}
-              <input
-                type="number"
-                min={CUSTOM_LIMITS.minIncrementSeconds}
-                max={CUSTOM_LIMITS.maxIncrementSeconds}
-                value={increment}
-                onChange={(e) => setIncrement(e.target.valueAsNumber)}
-              />
-            </label>
-          </div>
-        )}
-        {clock === 'custom' && !customValid && (
-          <p className="error small">
-            Use {CUSTOM_LIMITS.minMinutes}–{CUSTOM_LIMITS.maxMinutes} minutes and{' '}
-            {CUSTOM_LIMITS.minIncrementSeconds}–{CUSTOM_LIMITS.maxIncrementSeconds} seconds.
-          </p>
-        )}
-      </fieldset>
+      <TimeControlFields value={clock} onChange={setClock} />
       {error && (
         <p role="alert" className="error">
           {error}
         </p>
       )}
       <div className="row">
-        <button type="submit" disabled={busy || (clock === 'custom' && !customValid)}>
+        <button type="submit" disabled={busy || !clockSetupValid(clock)}>
           {busy ? 'Creating…' : 'Create game'}
         </button>
         <button type="button" className="secondary" onClick={onCancel} disabled={busy}>
