@@ -8,6 +8,7 @@ import {
   type Color,
   type HandicapPreset,
 } from '@chess350/core';
+import type { ReactNode } from 'react';
 
 export type HandicapChoice = 'none' | HandicapPreset | 'custom';
 
@@ -33,6 +34,8 @@ interface Props {
   onChange: (next: HandicapSetupState) => void;
   /** Why the game cannot start (e.g. the position is already a draw), or null. */
   problem: string | null;
+  /** More settings shown under the handicap choice (the clock). */
+  extra?: ReactNode;
   onStart: () => void;
   onCancel: () => void;
 }
@@ -43,7 +46,7 @@ const CHOICES: { id: HandicapChoice; label: string }[] = [
   { id: 'custom', label: 'Custom (click pieces)' },
 ];
 
-export function HandicapSetup({ value, onChange, problem, onStart, onCancel }: Props) {
+export function HandicapSetup({ value, onChange, problem, extra, onStart, onCancel }: Props) {
   const choose = (choice: HandicapChoice) =>
     // Switching to custom starts from what is removed now, so a preset can be fine-tuned.
     onChange({
@@ -96,6 +99,8 @@ export function HandicapSetup({ value, onChange, problem, onStart, onCancel }: P
           cannot be removed. White moves first.
         </p>
       )}
+
+      {extra}
 
       {problem && (
         <p className="setup-problem small" role="alert">

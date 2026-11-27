@@ -1,10 +1,13 @@
 // Local game screen (SDD §8.5): two players on one device, works offline.
 // F12 local play · F13 undo/redo · F14 flip · F22 step through moves · F24 PGN export.
 // S2-10 handicap games (proposed, pending client approval): see HandicapSetup.
+// S4-06 local clocks: same core clock functions as the server, time from Date.now() so a saved
+// game still makes sense after a reload. Undo/redo only in untimed games (A9).
 import { ChessGame, handicapFen, isRemovableSquare, pgnDate, type Color } from '@chess350/core';
-import { useEffect, useMemo, useReducer, useState } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Board } from '../components/Board';
 import { CapturedPieces } from '../components/CapturedPieces';
+import { GameClock } from '../components/GameClock';
 import {
   HandicapSetup,
   initialSetup,
@@ -12,10 +15,29 @@ import {
   type HandicapSetupState,
 } from '../components/HandicapSetup';
 import { MoveList } from '../components/MoveList';
+import {
+  TimeControlFields,
+  clockSetupValid,
+  initialClockSetup,
+  timeControlOf,
+} from '../components/TimeControlFields';
+import { pgnTimeControl, timeControlLabel } from '../lib/clockText';
 import { downloadText } from '../lib/download';
 import { kingSquare, materialFromFen } from '../lib/fen';
 import { handicapText, statusText } from '../lib/gameText';
-import { gameOf, loadLocalState, localReducer, saveLocalState } from '../local/localGame';
+import {
+  gameOf,
+  loadLocalState,
+  localReducer,
+  outcomeOf,
+  saveLocalState,
+} from '../local/localGame';
+
+/** Wall-clock time for local clocks (see the header comment). */
+const wallNow = () => Date.now();
+
+/** How often the screen checks whether the running side has run out of time. */
+const FLAG_CHECK_MS = 100;
 
 /** FEN of a setup; handicapFen only fails for kings / non-start squares, which the UI never sends. */
 function setupFen(setup: HandicapSetupState): string {
@@ -30,6 +52,8 @@ const TERMINATION_PGN: Record<string, string> = {
   threefold: 'Normal',
   'fifty-move': 'Normal',
   'insufficient-material': 'Normal',
+  timeout: 'Time forfeit',
+  'timeout-vs-insufficient': 'Time forfeit',
 };
 
 export function LocalGame() {
@@ -38,6 +62,7 @@ export function LocalGame() {
   const [autoFlip, setAutoFlip] = useState(false);
   /** Non-null while the new-game (handicap) setup is open; the board then shows its preview. */
   const [setup, setSetup] = useState<HandicapSetupState | null>(null);
+  const [clockSetup, setClockSetup] = useState(initialClockSetup);
 
   const live = useMemo(() => gameOf(state), [state]);
   const shownPly = state.viewPly ?? live.ply;
@@ -47,7 +72,9 @@ export function LocalGame() {
   );
   const previewFen = setup ? setupFen(setup) : null;
   const previewOutcome = previewFen ? ChessGame.fromFen(previewFen).outcomeByRules() : null;
-  const outcome = live.outcomeByRules();
+  const outcome = outcomeOf(state, live);
+  const timed = state.timeControl !== null;
+  const paused = state.pausedFor !== null;
   const reviewing = state.viewPly !== null;
   const orientation: Color = autoFlip ? live.turn : manualOrientation;
   const material = previewFen
@@ -57,6 +84,27 @@ export function LocalGame() {
   const status = statusText(live.turn, live.inCheck(), outcome);
 
   useEffect(() => saveLocalState(state), [state]);
+
+  // Closing or hiding the page pauses a running clock in the saved copy, so a reload resumes
+  // from the time shown when the page went away.
+  const stateRef = useRef(state);
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+  useEffect(() => {
+    const save = () =>
+      saveLocalState(localReducer(stateRef.current, { type: 'pause', now: wallNow() }));
+    window.addEventListener('pagehide', save);
+    return () => window.removeEventListener('pagehide', save);
+  }, []);
+
+  // Flag check while a clock runs. The reducer returns the same state until time is up.
+  const running = state.clock?.running ?? null;
+  useEffect(() => {
+    if (!running || outcome) return;
+    const id = window.setInterval(() => dispatch({ type: 'flag', now: wallNow() }), FLAG_CHECK_MS);
+    return () => window.clearInterval(id);
+  }, [running, outcome]);
 
   useEffect(() => {
     document.title = `${outcome ? 'Game over' : status} · 350 Chess`;
@@ -85,7 +133,11 @@ export function LocalGame() {
   const startSetupGame = () => {
     if (!setup || !confirmDiscard()) return;
     const removed = removedSquares(setup);
-    dispatch({ type: 'reset', startFen: removed.length > 0 ? setupFen(setup) : null });
+    dispatch({
+      type: 'reset',
+      startFen: removed.length > 0 ? setupFen(setup) : null,
+      timeControl: timeControlOf(clockSetup),
+    });
     setSetup(null);
   };
 
@@ -105,7 +157,7 @@ export function LocalGame() {
       Date: pgnDate(now),
       White: 'White',
       Black: 'Black',
-      TimeControl: '-',
+      TimeControl: pgnTimeControl(state.timeControl),
       ...(outcome ? { Termination: TERMINATION_PGN[outcome.termination] ?? 'Normal' } : {}),
     });
     downloadText(`350chess-local-${pgnDate(now).replaceAll('.', '')}.pgn`, pgn);
@@ -113,15 +165,31 @@ export function LocalGame() {
 
   const top: Color = orientation === 'white' ? 'black' : 'white';
 
+  /** Captured pieces + clock for one side, above or below the board. */
+  const playerRow = (side: Color) => (
+    <div className="player-row">
+      <CapturedPieces material={material} side={side} />
+      {state.clock && !setup && (
+        <GameClock
+          side={side}
+          ms={side === 'white' ? state.clock.whiteMs : state.clock.blackMs}
+          running={state.clock.running === side && !outcome}
+          receivedAt={state.clock.turnStartedAt ?? 0}
+          now={wallNow}
+        />
+      )}
+    </div>
+  );
+
   return (
     <div className="game">
       <div className="game-board">
-        <CapturedPieces material={material} side={top} />
+        {playerRow(top)}
         <Board
           id="local"
           fen={previewFen ?? shown.fen}
           orientation={orientation}
-          movable={setup || reviewing || outcome ? null : live.turn}
+          movable={setup || reviewing || outcome || paused ? null : live.turn}
           lastMove={
             !setup && lastRecord
               ? { from: lastRecord.uci.slice(0, 2), to: lastRecord.uci.slice(2, 4) }
@@ -133,11 +201,11 @@ export function LocalGame() {
           legalMovesFrom={(sq) => live.legalMovesFrom(sq)}
           onMove={(uci) => {
             const ok = live.legalMovesFrom(uci.slice(0, 2)).includes(uci);
-            if (ok) dispatch({ type: 'move', uci });
+            if (ok) dispatch({ type: 'move', uci, now: wallNow() });
             return ok;
           }}
         />
-        <CapturedPieces material={material} side={orientation} />
+        {playerRow(orientation)}
       </div>
 
       <aside className="card game-side">
@@ -148,8 +216,11 @@ export function LocalGame() {
             problem={
               previewOutcome
                 ? 'This position is already a draw (not enough material to mate). Keep more pieces.'
-                : null
+                : !clockSetupValid(clockSetup)
+                  ? 'Choose a valid clock.'
+                  : null
             }
+            extra={<TimeControlFields value={clockSetup} onChange={setClockSetup} />}
             onStart={startSetupGame}
             onCancel={() => setSetup(null)}
           />
@@ -163,6 +234,15 @@ export function LocalGame() {
             >
               {status}
             </p>
+
+            {paused && !outcome && (
+              <p className="review-banner" role="status" data-testid="paused">
+                Clock paused.{' '}
+                <button type="button" onClick={() => dispatch({ type: 'resume', now: wallNow() })}>
+                  ▶ Resume
+                </button>
+              </p>
+            )}
 
             {reviewing && (
               <p className="review-banner">
@@ -181,14 +261,15 @@ export function LocalGame() {
               <button
                 type="button"
                 onClick={() => dispatch({ type: 'undo' })}
-                disabled={state.moves.length === 0}
+                disabled={timed || state.moves.length === 0}
+                title={timed ? 'Undo is only available in untimed games' : undefined}
               >
                 ↶ Undo
               </button>
               <button
                 type="button"
                 onClick={() => dispatch({ type: 'redo' })}
-                disabled={state.redo.length === 0}
+                disabled={timed || state.redo.length === 0}
               >
                 ↷ Redo
               </button>
@@ -201,6 +282,15 @@ export function LocalGame() {
               >
                 ⇅ Flip
               </button>
+              {running && !outcome && (
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => dispatch({ type: 'pause', now: wallNow() })}
+                >
+                  ⏸ Pause
+                </button>
+              )}
               <button type="button" className="secondary" onClick={newGame}>
                 New game
               </button>
@@ -230,8 +320,11 @@ export function LocalGame() {
               ⤓ Download PGN
             </button>
             <button type="button" className="secondary" onClick={() => setSetup(initialSetup)}>
-              ♟ Handicap game…
+              ♟ Handicap / clock…
             </button>
+            <p className="muted small">
+              Clock: <span data-testid="time-control">{timeControlLabel(state.timeControl)}</span>
+            </p>
             {state.startFen && (
               <p className="muted small" data-testid="handicap">
                 {handicapText(state.startFen)}
