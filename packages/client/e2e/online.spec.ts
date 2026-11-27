@@ -129,4 +129,41 @@ test('S2-10: online queen-odds game — both players see the position; the missi
 });
 
 test.fixme('E4: opponent closes tab → presence grey → grace period → remaining player wins', () => {});
-test.fixme('E3b: clocks continue after reload (needs S4 clocks)', () => {});
+test('E3b: timed game — clocks start after both first moves and continue after a reload', async ({
+  browser,
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Create online game' }).click();
+  await page.getByLabel('White', { exact: true }).check();
+  await page.getByLabel('3+2 (blitz)').check();
+  await page.getByRole('button', { name: 'Create game' }).click();
+  await expect(page).toHaveURL(/\/g\/[A-Z2-9]{6}$/);
+  await expect(page.getByTestId('time-control')).toHaveText('3+2');
+  const code = (await page.getByTestId('invite-code').textContent())!.trim();
+
+  const ctx2 = await browser.newContext();
+  const p2 = await ctx2.newPage();
+  await p2.goto(`/g/${code}`);
+  await expect(page.getByTestId('clock-white')).toHaveText('3:00');
+  await expect(p2.getByTestId('clock-black')).toHaveText('3:00');
+
+  // First moves do not use time (A8); then white's clock runs.
+  await clickMoves(page, 'e2e4');
+  await clickMoves(p2, 'e7e5');
+  await expect(movesList(page).getByRole('button')).toHaveCount(2);
+  await expect(page.getByTestId('clock-white')).not.toHaveText('3:00', { timeout: 3000 });
+  await expect(p2.getByTestId('clock-white')).not.toHaveText('3:00', { timeout: 3000 });
+  await expect(page.getByTestId('clock-black')).toHaveText('3:00');
+
+  await page.reload();
+  await expect(page.getByTestId('role')).toContainText('You play white.');
+  await expect(page.getByTestId('clock-white')).toHaveClass(/running/);
+  await expect(page.getByTestId('clock-white')).toHaveText(/^2:5\d$/);
+
+  // White moves: increment added, black's clock now runs.
+  await clickMoves(page, 'g1f3');
+  await expect(p2.getByTestId('clock-black')).toHaveClass(/running/);
+  await expect(p2.getByTestId('clock-white')).not.toHaveClass(/running/);
+  await ctx2.close();
+});
