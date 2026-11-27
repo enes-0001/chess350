@@ -14,7 +14,7 @@ import {
 import { MoveList } from '../components/MoveList';
 import { downloadText } from '../lib/download';
 import { kingSquare, materialFromFen } from '../lib/fen';
-import { statusText } from '../lib/gameText';
+import { handicapText, statusText } from '../lib/gameText';
 import { gameOf, loadLocalState, localReducer, saveLocalState } from '../local/localGame';
 
 /** FEN of a setup; handicapFen only fails for kings / non-start squares, which the UI never sends. */
@@ -22,15 +22,6 @@ function setupFen(setup: HandicapSetupState): string {
   const r = handicapFen(removedSquares(setup));
   if (!r.ok) throw new Error(`cannot remove ${r.square}`);
   return r.fen;
-}
-
-/** "White plays without ♕." for the side panel, from what the start position lacks. */
-function handicapText(startFen: string): string {
-  const { capturedBy } = materialFromFen(startFen);
-  const parts: string[] = [];
-  if (capturedBy.black) parts.push(`White plays without ${capturedBy.black}`);
-  if (capturedBy.white) parts.push(`Black plays without ${capturedBy.white}`);
-  return `Handicap game: ${parts.join('; ') || 'custom start position'}.`;
 }
 
 const TERMINATION_PGN: Record<string, string> = {

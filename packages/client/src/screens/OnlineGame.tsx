@@ -10,7 +10,7 @@ import { CapturedPieces } from '../components/CapturedPieces';
 import { MoveList } from '../components/MoveList';
 import { downloadText } from '../lib/download';
 import { kingSquare, materialFromFen } from '../lib/fen';
-import { statusText } from '../lib/gameText';
+import { handicapText, statusText } from '../lib/gameText';
 import { closedText, joinErrorText, presenceLabel, roleText } from '../lib/onlineText';
 import { useOnlineGame } from '../online/useOnlineGame';
 
@@ -51,13 +51,16 @@ function OnlineRoom({ code }: { code: string }) {
   const live = useMemo(() => {
     const moves = room ? room.moves.map((m) => m.uci) : [];
     if (pending && room && pending.ply === room.ply) moves.push(pending.uci);
-    return new ChessGame(moves);
+    return new ChessGame(moves, room?.startFen ?? undefined);
   }, [room, pending]);
 
   const shownPly = viewPly ?? live.ply;
   const shown = useMemo(
-    () => (viewPly === null ? live : new ChessGame(live.movesUci.slice(0, viewPly))),
-    [live, viewPly],
+    () =>
+      viewPly === null
+        ? live
+        : new ChessGame(live.movesUci.slice(0, viewPly), room?.startFen ?? undefined),
+    [live, viewPly, room?.startFen],
   );
 
   const status = room ? roomStatusText(room.status, live, room.outcome) : 'Connecting…';
@@ -92,7 +95,7 @@ function OnlineRoom({ code }: { code: string }) {
     active && seat !== null && live.turn === seat && pending === null && !live.outcomeByRules();
   const canMove = myTurn && !reviewing && state.connection === 'connected';
   const lastRecord = shown.history.at(-1);
-  const material = materialFromFen(shown.fen);
+  const material = materialFromFen(shown.fen, room.startFen ?? undefined);
   const inviteUrl = `${window.location.origin}/g/${code}`;
 
   const exportPgn = () => {
@@ -150,6 +153,11 @@ function OnlineRoom({ code }: { code: string }) {
         <p className="muted small" data-testid="role">
           {roleText(role)}
         </p>
+        {room.startFen && (
+          <p className="muted small" data-testid="handicap">
+            {handicapText(room.startFen)}
+          </p>
+        )}
 
         <p className="small presence" data-testid="presence">
           <span className={room.presence.white ? 'dot on' : 'dot'} aria-hidden="true" /> White{' '}

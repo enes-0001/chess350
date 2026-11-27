@@ -7,6 +7,7 @@ const room = (v: number, ply = 0): RoomState => ({
   code: 'K7X2QP',
   status: 'active',
   timeControl: null,
+  startFen: null,
   fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
   moves: [],
   turn: ply % 2 === 0 ? 'white' : 'black',

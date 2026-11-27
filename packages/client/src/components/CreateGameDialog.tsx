@@ -1,6 +1,15 @@
 // Create-game dialog (SDD §8.1, F5, F6). Clocks arrive in sprint 4 (S4-06): until then
 // only untimed games can be created, and the server refuses timed ones.
-import { C2S, type RoomCreateResult } from '@chess350/core';
+// Handicap (S2-10, proposed, ADR-015): presets only here; the server builds the position.
+import {
+  C2S,
+  HANDICAP_PRESETS,
+  HANDICAP_PRESET_IDS,
+  presetSquares,
+  type Color,
+  type HandicapPreset,
+  type RoomCreateResult,
+} from '@chess350/core';
 import { useState, type FormEvent } from 'react';
 import { connect, request, saveToken } from '../online/connection';
 
@@ -20,6 +29,8 @@ export function CreateGameDialog({
   onCancel: () => void;
 }) {
   const [color, setColor] = useState<ColorChoice>('random');
+  const [handicap, setHandicap] = useState<HandicapPreset | 'none'>('none');
+  const [giver, setGiver] = useState<Color>('white');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,6 +42,7 @@ export function CreateGameDialog({
     const ack = await request<RoomCreateResult>(socket, C2S.roomCreate, {
       color,
       timeControl: null,
+      removed: handicap === 'none' ? [] : presetSquares(handicap, giver),
     });
     socket.close();
     setBusy(false);
@@ -59,6 +71,39 @@ export function CreateGameDialog({
             {c.label}
           </label>
         ))}
+      </fieldset>
+      <fieldset>
+        <legend>Handicap</legend>
+        <label className="check">
+          <select
+            aria-label="Handicap"
+            value={handicap}
+            onChange={(e) => setHandicap(e.target.value as HandicapPreset | 'none')}
+          >
+            <option value="none">No handicap</option>
+            {HANDICAP_PRESET_IDS.map((id) => (
+              <option key={id} value={id}>
+                {HANDICAP_PRESETS[id].label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {handicap !== 'none' && (
+          <div role="radiogroup" aria-label="Who gives the odds?">
+            <span className="muted small">Who gives the odds? </span>
+            {(['white', 'black'] as const).map((side) => (
+              <label key={side} className="check">
+                <input
+                  type="radio"
+                  name="giver"
+                  checked={giver === side}
+                  onChange={() => setGiver(side)}
+                />
+                {side === 'white' ? 'White' : 'Black'}
+              </label>
+            ))}
+          </div>
+        )}
       </fieldset>
       <fieldset>
         <legend>Clock</legend>
