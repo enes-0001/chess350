@@ -1,6 +1,18 @@
-// Online game screen (SDD §8.1–§8.4). Backlog: S3-04 (socket client + store), S3-05 (UI).
-import { codeSchema, normalizeCode } from '@chess350/core';
+// Online game screen (SDD §8.1–§8.3). Backlog: S3-04 (socket client + store), S3-05 (UI).
+// Renders the latest server snapshot (invariant #1: the server decides legality, turn and
+// result); our own move is shown optimistically until the server answers.
+// Not yet here: clocks (S4-06), abandon timer (S4-03), chat (S5-01), takebacks (S5-04).
+import { ChessGame, codeSchema, normalizeCode, pgnDate, type Color } from '@chess350/core';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
+import { Board } from '../components/Board';
+import { CapturedPieces } from '../components/CapturedPieces';
+import { MoveList } from '../components/MoveList';
+import { downloadText } from '../lib/download';
+import { kingSquare, materialFromFen } from '../lib/fen';
+import { statusText } from '../lib/gameText';
+import { closedText, joinErrorText, presenceLabel, roleText } from '../lib/onlineText';
+import { useOnlineGame } from '../online/useOnlineGame';
 
 export function OnlineGame() {
   const { code = '' } = useParams();
@@ -16,11 +28,269 @@ export function OnlineGame() {
       </div>
     );
   }
+  return <OnlineRoom code={normalized} />;
+}
 
+function Message({ title, text }: { title: string; text: string }) {
   return (
     <div className="card">
-      <h1>Game {normalized}</h1>
-      <p className="muted">Online play arrives in sprint 3 (S3-04, S3-05).</p>
+      <h1>{title}</h1>
+      <p role="alert">{text}</p>
+      <Link to="/">Back home</Link>
     </div>
+  );
+}
+
+function OnlineRoom({ code }: { code: string }) {
+  const { state, commands } = useOnlineGame(code);
+  const { room, role, pending } = state;
+  const [viewPly, setViewPly] = useState<number | null>(null);
+  const [flipped, setFlipped] = useState(false);
+
+  // The game as shown: server moves, plus our optimistic move if one is in flight.
+  const live = useMemo(() => {
+    const moves = room ? room.moves.map((m) => m.uci) : [];
+    if (pending && room && pending.ply === room.ply) moves.push(pending.uci);
+    return new ChessGame(moves);
+  }, [room, pending]);
+
+  const shownPly = viewPly ?? live.ply;
+  const shown = useMemo(
+    () => (viewPly === null ? live : new ChessGame(live.movesUci.slice(0, viewPly))),
+    [live, viewPly],
+  );
+
+  const status = room ? roomStatusText(room.status, live, room.outcome) : 'Connecting…';
+  useEffect(() => {
+    document.title = `${status} · 350 Chess`;
+  }, [status]);
+
+  if (state.joinError) return <Message title="Cannot join" text={joinErrorText(state.joinError)} />;
+  if (state.closed) return <Message title="Game closed" text={closedText(state.closed)} />;
+  if (!room || !role) {
+    return (
+      <div className="card">
+        <h1>Game {code}</h1>
+        <p role="status">Connecting…</p>
+      </div>
+    );
+  }
+
+  const seat: Color | null = role === 'spectator' ? null : role;
+  const opponent: Color | null = seat ? (seat === 'white' ? 'black' : 'white') : null;
+  const baseOrientation: Color = seat ?? 'white';
+  const orientation: Color = flipped
+    ? baseOrientation === 'white'
+      ? 'black'
+      : 'white'
+    : baseOrientation;
+  const top: Color = orientation === 'white' ? 'black' : 'white';
+  const active = room.status === 'active';
+  const over = room.status === 'finished' || room.status === 'aborted';
+  const reviewing = viewPly !== null;
+  const myTurn =
+    active && seat !== null && live.turn === seat && pending === null && !live.outcomeByRules();
+  const canMove = myTurn && !reviewing && state.connection === 'connected';
+  const lastRecord = shown.history.at(-1);
+  const material = materialFromFen(shown.fen);
+  const inviteUrl = `${window.location.origin}/g/${code}`;
+
+  const exportPgn = () => {
+    const now = room.endedAt ?? Date.now();
+    const pgn = live.toPgn({
+      Event: '350 Chess online game',
+      Site: window.location.origin,
+      Date: pgnDate(now),
+      White: 'White',
+      Black: 'Black',
+      TimeControl: '-',
+      ...(room.outcome?.result ? { Result: room.outcome.result } : {}),
+    });
+    downloadText(`350chess-${code}.pgn`, pgn);
+  };
+
+  return (
+    <div className="game">
+      <div className="game-board">
+        <CapturedPieces material={material} side={top} />
+        <Board
+          id={`online-${code}`}
+          fen={shown.fen}
+          orientation={orientation}
+          movable={canMove ? seat : null}
+          lastMove={
+            lastRecord ? { from: lastRecord.uci.slice(0, 2), to: lastRecord.uci.slice(2, 4) } : null
+          }
+          checkSquare={shown.inCheck() ? kingSquare(shown.fen, shown.turn) : null}
+          legalMovesFrom={(sq) => live.legalMovesFrom(sq)}
+          onMove={(uci) => {
+            if (!live.legalMovesFrom(uci.slice(0, 2)).includes(uci)) return false;
+            commands.move(uci);
+            return true;
+          }}
+        />
+        <CapturedPieces material={material} side={orientation} />
+      </div>
+
+      <aside className="card game-side">
+        {state.connection !== 'connected' && (
+          <p className="review-banner" role="status">
+            {state.connection === 'connecting' ? 'Connecting…' : 'Reconnecting…'}
+          </p>
+        )}
+
+        <p
+          role="status"
+          aria-live="polite"
+          className={over ? 'status over' : 'status'}
+          data-testid="status"
+        >
+          {status}
+        </p>
+        <p className="muted small" data-testid="role">
+          {roleText(role)}
+        </p>
+
+        <p className="small presence" data-testid="presence">
+          <span className={room.presence.white ? 'dot on' : 'dot'} aria-hidden="true" /> White{' '}
+          {presenceLabel(room.presence, 'white')} ·{' '}
+          <span className={room.presence.black ? 'dot on' : 'dot'} aria-hidden="true" /> Black{' '}
+          {presenceLabel(room.presence, 'black')}
+          {room.presence.spectators > 0 && ` · ${room.presence.spectators} watching`}
+        </p>
+
+        {room.status === 'waiting' && (
+          <div className="invite" data-testid="invite">
+            <p>
+              {seat
+                ? 'This is your game. Share the code or the link with a friend — the first person to open it plays you.'
+                : 'Waiting for the players.'}
+            </p>
+            <p className="invite-code" data-testid="invite-code">
+              {code}
+            </p>
+            <div className="row">
+              <input readOnly value={inviteUrl} aria-label="Invite link" />
+              <CopyButton text={inviteUrl} />
+            </div>
+            {seat && (
+              <button type="button" className="secondary" onClick={commands.cancel}>
+                Cancel game
+              </button>
+            )}
+          </div>
+        )}
+
+        {active && opponent && room.drawOfferBy === opponent && (
+          <div className="review-banner" role="alert">
+            Your opponent offers a draw.{' '}
+            <button type="button" onClick={() => commands.draw('accept')}>
+              Accept
+            </button>{' '}
+            <button type="button" className="secondary" onClick={() => commands.draw('decline')}>
+              Decline
+            </button>
+          </div>
+        )}
+        {active && seat && room.drawOfferBy === seat && (
+          <p className="muted small">Draw offered. Waiting for your opponent.</p>
+        )}
+
+        {state.notice && (
+          <p role="alert" className="error">
+            {state.notice}
+          </p>
+        )}
+        {state.tokenVolatile && (
+          <p className="error small">
+            Your browser blocks storage: reloading this page will lose your seat.
+          </p>
+        )}
+
+        {reviewing && (
+          <p className="review-banner">
+            Viewing move {shownPly} of {live.ply}.{' '}
+            <button type="button" className="link" onClick={() => setViewPly(null)}>
+              Back to the game
+            </button>
+          </p>
+        )}
+
+        <div className="controls">
+          {active && seat && room.ply < 2 && (
+            <button type="button" className="secondary" onClick={commands.abort}>
+              Abort
+            </button>
+          )}
+          {active && seat && room.ply >= 2 && (
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                if (window.confirm('Resign this game?')) commands.resign();
+              }}
+            >
+              Resign
+            </button>
+          )}
+          {active && seat && room.drawOfferBy === null && (
+            <button type="button" className="secondary" onClick={() => commands.draw('offer')}>
+              Offer draw
+            </button>
+          )}
+          <button type="button" className="secondary" onClick={() => setFlipped(!flipped)}>
+            ⇅ Flip
+          </button>
+        </div>
+
+        <MoveList
+          sans={live.history.map((m) => m.san)}
+          currentPly={shownPly}
+          onSelect={(ply) => setViewPly(ply >= live.ply ? null : Math.max(0, ply))}
+        />
+
+        {over && (
+          <>
+            <button
+              type="button"
+              className="secondary"
+              onClick={exportPgn}
+              disabled={live.ply === 0}
+            >
+              ⤓ Download PGN
+            </button>
+            <Link to="/">New game</Link>
+          </>
+        )}
+      </aside>
+    </div>
+  );
+}
+
+function roomStatusText(
+  status: 'waiting' | 'active' | 'finished' | 'aborted',
+  game: ChessGame,
+  outcome: Parameters<typeof statusText>[2],
+): string {
+  if (status === 'waiting') return 'Waiting for an opponent';
+  return statusText(game.turn, game.inCheck(), outcome);
+}
+
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      // navigator.clipboard needs HTTPS (or localhost); fall back to a hint otherwise.
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      window.prompt('Copy this link:', text);
+    }
+  };
+  return (
+    <button type="button" onClick={() => void copy()}>
+      {copied ? 'Copied!' : 'Copy link'}
+    </button>
   );
 }

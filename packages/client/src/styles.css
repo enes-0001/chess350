@@ -329,3 +329,50 @@ button.link {
   color: var(--accent);
   font-weight: 600;
 }
+
+/* ---- online game (S3-05) ---- */
+.presence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.dot {
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.dot.on {
+  background: var(--accent);
+}
+
+.invite {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.invite-code {
+  font-family: ui-monospace, monospace;
+  font-size: 1.8rem;
+  letter-spacing: 0.2em;
+  margin: 0;
+}
+
+.invite input {
+  letter-spacing: normal;
+  text-transform: none;
+  font-size: 0.85rem;
+}
+
+.invite .row {
+  flex-wrap: wrap;
+}
+
+.invite .row button {
+  flex: 0 0 auto;
+}
