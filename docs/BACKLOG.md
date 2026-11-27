@@ -53,13 +53,13 @@ online track early (S3-01, S3-04 against a fake store), and reviewing/criticisin
 
 | ID    | Status | Task                                                                                                                                                                | Req             | Role | Tests             | Depends on |
 | ----- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | ---- | ----------------- | ---------- |
-| S3-01 | ☐      | `RoomManager.create`, `room:join` (seat by token / empty seat / spectator / `ROOM_FULL`), `Room.snapshot`, tokens hashed                                            | F5, F6, F7, F11 | S    | T-M1–3, T-P2      | S2-01      |
-| S3-02 | ☐      | `game:move`: turn, ply, legality, idempotent duplicates, version bump, broadcast                                                                                    | F8              | S    | T-M4, T-M10, T-P3 | S3-01      |
-| S3-03 | ☐      | Resign, abort (+30 s first-move timeout), draw offer/accept/decline, `room:cancel`                                                                                  | F4              | S    | T-M5–7            | S3-02      |
-| S3-04 | ☐      | Client socket layer + online store: join on every `connect`, token in `localStorage` (try/catch), optimistic move + rollback, ignore `v ≤ lastV`, connection banner | F7, F8          | F    | unit              | S3-01      |
-| S3-05 | ☐      | Create-game dialog (colour, untimed for now) + online game screen (presence dots, invite code copy/share, resign/draw/abort buttons)                                | F5, F6          | F    | E1 (partial), E5  | S3-04      |
+| S3-01 | ☑      | `RoomManager.create`, `room:join` (seat by token / empty seat / spectator / `ROOM_FULL`), `Room.snapshot`, tokens hashed                                            | F5, F6, F7, F11 | S    | T-M1–3, T-P2      | S2-01      |
+| S3-02 | ☑      | `game:move`: turn, ply, legality, idempotent duplicates, version bump, broadcast                                                                                    | F8              | S    | T-M4, T-M10, T-P3 | S3-01      |
+| S3-03 | ☑      | Resign, abort (+30 s first-move timeout), draw offer/accept/decline, `room:cancel`                                                                                  | F4              | S    | T-M5–7            | S3-02      |
+| S3-04 | ☑      | Client socket layer + online store: join on every `connect`, token in `localStorage` (try/catch), optimistic move + rollback, ignore `v ≤ lastV`, connection banner | F7, F8          | F    | unit              | S3-01      |
+| S3-05 | ☑      | Create-game dialog (colour, untimed for now) + online game screen (presence dots, invite code copy/share, resign/draw/abort buttons)                                | F5, F6          | F    | E1 (partial), E5  | S3-04      |
 | S3-06 | ☐      | Rate limiter (token buckets, SDD §7.7) wired into the handler pipeline                                                                                              | 5.2             | S    | T-P5              | S3-01      |
-| S3-07 | ☐      | E2E: two-context game (E1 without clocks/PGN), invalid code (E2)                                                                                                    | —               | Q    | E1, E2            | S3-05      |
+| S3-07 | ☑      | E2E: two-context game (E1 without clocks/PGN), invalid code (E2)                                                                                                    | —               | Q    | E1, E2            | S3-05      |
 | S3-08 | ☐      | Deploy and play a real game between two phones. Fix what breaks                                                                                                     | —               | all  | manual            | S3-05      |
 
 ## Sprint 4 — Robustness, clocks, review (Nov 30 – Dec 6)
@@ -70,8 +70,8 @@ online track early (S3-01, S3-04 against a fake store), and reviewing/criticisin
 | ----- | ------ | ----------------------------------------------------------------------------------------------------------------------- | -------- | ---- | ----------------- | ------------ |
 | S4-01 | ☐      | Pure clock functions (`remaining`, `startFor`, `onMove`, `flagged`, `stop`)                                             | F16      | C    | T-C1–6            | —            |
 | S4-02 | ☐      | Server clocks: start after ply 2, flag timer + grace, timeout-vs-insufficient, clock in snapshots                       | F16      | S    | T-C5, integration | S4-01, S3-02 |
-| S4-03 | ☐      | Presence (`room:presence`), reconnection via token, 60 s abandon timer, both-disconnected rule                          | F9, F10  | S    | T-M8, T-P4        | S3-01        |
-| S4-04 | ☐      | `sweep()`: 30 min after end, 24 h inactivity, tombstones → `ROOM_EXPIRED`                                               | F23, 5.3 | S    | T-M9              | S3-01        |
+| S4-03 | ◐      | Presence (`room:presence`), reconnection via token, 60 s abandon timer, both-disconnected rule                          | F9, F10  | S    | T-M8, T-P4        | S3-01        |
+| S4-04 | ☑      | `sweep()`: 30 min after end, 24 h inactivity, tombstones → `ROOM_EXPIRED`                                               | F23, 5.3 | S    | T-M9              | S3-01        |
 | S4-05 | ◐      | `ChessGame.toPgn` + "Download PGN" button (online and local) — _local done in Checkpoint 1; online button pending_      | F24      | C    | PGN parse test    | S2-01        |
 | S4-06 | ☐      | Client clock display (interpolation from `receivedAt`, low-time style). Presets + custom in Create dialog. Local clocks | F16      | F    | unit, E3          | S4-02        |
 | S4-07 | ☐      | Review after game end + "review available until hh:mm"                                                                  | F22, F23 | F    | E1                | S2-06        |

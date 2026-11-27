@@ -12,7 +12,7 @@ Last updated: 2026-11-09 (Checkpoint 1: offline local mode)
 
 ## 0. Quick start — see the app running (for humans and agents)
 
-**Current status:** Checkpoint 1 is done. **Local mode is fully playable and works offline.** Online play (invite codes) is the next milestone (sprint 3).
+**Current status:** Checkpoint 1 is done. **Local mode is fully playable and works offline.** **Online play works for untimed games** (create, join by code or link, server-validated moves, resign, draw, abort, spectators, reconnect after reload). Next: clocks (S4-01/02/06), abandon timer (S4-03), rate limits (S3-06), deployment (S1-05/S3-08).
 
 **Run it.** You need Node 24 and git.
 
