@@ -29,9 +29,17 @@ export const timeControlSchema = z.object({
     .max(CUSTOM_LIMITS.maxIncrementSeconds * SECOND),
 });
 
+/** A board square, e.g. "d1". */
+export const squareSchema = z.string().regex(/^[a-h][1-8]$/);
+
 export const roomCreateSchema = z.object({
   color: z.enum(['white', 'black', 'random']),
   timeControl: timeControlSchema.nullable(),
+  /**
+   * Handicap games (S2-10, ADR-015): start-position squares to empty. Omitted or [] = standard.
+   * The client sends squares, never a FEN: the server builds the position itself (invariant #1).
+   */
+  removed: z.array(squareSchema).max(30).optional(),
 });
 
 export const roomJoinSchema = z.object({

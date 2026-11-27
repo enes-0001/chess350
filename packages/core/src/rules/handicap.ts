@@ -2,6 +2,7 @@
 // Proposed extension, NOT in the SRS yet: local mode only until Team 3 approves it at Sync 1.
 // Pure: builds a FEN string; ChessGame then plays from it like any other start position.
 import type { Color } from '../types';
+import { ChessGame } from './chessGame';
 
 export type HandicapPreset = 'queen' | 'rook' | 'knight' | 'bishop' | 'pawn';
 
@@ -89,4 +90,29 @@ export function handicapFen(removed: readonly string[]): HandicapResult {
   if (pieces.get('a8') === 'r') castling += 'q';
 
   return { ok: true, fen: `${rows.join('/')} w ${castling || '-'} - 0 1` };
+}
+
+export type HandicapStart =
+  | { ok: true; fen: string | null }
+  | { ok: false; error: 'NOT_REMOVABLE' | 'ALREADY_OVER'; message: string };
+
+/**
+ * Start position for a new game from the squares to empty (online `room:create`, S2-10).
+ * No squares → `fen: null` (standard game). Refuses kings / empty squares, and setups that
+ * are already over by the rules (e.g. only the kings are left).
+ */
+export function handicapStart(removed: readonly string[]): HandicapStart {
+  if (removed.length === 0) return { ok: true, fen: null };
+  const r = handicapFen(removed);
+  if (!r.ok) {
+    return {
+      ok: false,
+      error: 'NOT_REMOVABLE',
+      message: `Cannot remove the piece on ${r.square}.`,
+    };
+  }
+  if (ChessGame.fromFen(r.fen).outcomeByRules()) {
+    return { ok: false, error: 'ALREADY_OVER', message: 'This setup is already a draw.' };
+  }
+  return { ok: true, fen: r.fen };
 }

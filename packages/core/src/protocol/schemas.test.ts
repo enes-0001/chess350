@@ -33,6 +33,17 @@ describe('protocol schemas (SDD §11.3)', () => {
     ).toBe(false);
   });
 
+  it('room:create accepts an optional list of squares to empty (S2-10)', () => {
+    const base = { color: 'white', timeControl: null };
+    expect(roomCreateSchema.safeParse({ ...base, removed: ['d1', 'a8'] }).success).toBe(true);
+    expect(roomCreateSchema.safeParse({ ...base, removed: [] }).success).toBe(true);
+    expect(roomCreateSchema.safeParse({ ...base, removed: ['z9'] }).success).toBe(false);
+    expect(roomCreateSchema.safeParse({ ...base, removed: 'd1' }).success).toBe(false);
+    expect(roomCreateSchema.safeParse({ ...base, removed: Array(31).fill('d1') }).success).toBe(
+      false,
+    );
+  });
+
   it('room:join token is optional', () => {
     expect(roomJoinSchema.safeParse({ code: 'K7X2QP' }).success).toBe(true);
     expect(roomJoinSchema.safeParse({ code: 'K7X2QP', token: 'abc' }).success).toBe(true);
