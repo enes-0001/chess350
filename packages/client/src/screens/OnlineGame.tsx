@@ -1,13 +1,16 @@
 // Online game screen (SDD §8.1–§8.3). Backlog: S3-04 (socket client + store), S3-05 (UI).
 // Renders the latest server snapshot (invariant #1: the server decides legality, turn and
 // result); our own move is shown optimistically until the server answers.
-// Not yet here: clocks (S4-06), abandon timer (S4-03), chat (S5-01), takebacks (S5-04).
+// Clocks (S4-06): GameClock counts down from the last snapshot; the server decides flags.
+// Not yet here: abandon timer (S4-03), chat (S5-01), takebacks (S5-04).
 import { ChessGame, codeSchema, normalizeCode, pgnDate, type Color } from '@chess350/core';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Board } from '../components/Board';
 import { CapturedPieces } from '../components/CapturedPieces';
+import { GameClock } from '../components/GameClock';
 import { MoveList } from '../components/MoveList';
+import { pgnTimeControl, timeControlLabel } from '../lib/clockText';
 import { downloadText } from '../lib/download';
 import { kingSquare, materialFromFen } from '../lib/fen';
 import { handicapText, statusText } from '../lib/gameText';
@@ -98,6 +101,21 @@ function OnlineRoom({ code }: { code: string }) {
   const material = materialFromFen(shown.fen, room.startFen ?? undefined);
   const inviteUrl = `${window.location.origin}/g/${code}`;
 
+  /** Captured pieces + clock for one side, above or below the board. */
+  const playerRow = (side: Color) => (
+    <div className="player-row">
+      <CapturedPieces material={material} side={side} />
+      {room.clock && (
+        <GameClock
+          side={side}
+          ms={side === 'white' ? room.clock.whiteMs : room.clock.blackMs}
+          running={active && room.clock.running === side}
+          receivedAt={state.receivedAt}
+        />
+      )}
+    </div>
+  );
+
   const exportPgn = () => {
     const now = room.endedAt ?? Date.now();
     const pgn = live.toPgn({
@@ -106,7 +124,7 @@ function OnlineRoom({ code }: { code: string }) {
       Date: pgnDate(now),
       White: 'White',
       Black: 'Black',
-      TimeControl: '-',
+      TimeControl: pgnTimeControl(room.timeControl),
       ...(room.outcome?.result ? { Result: room.outcome.result } : {}),
     });
     downloadText(`350chess-${code}.pgn`, pgn);
@@ -115,7 +133,7 @@ function OnlineRoom({ code }: { code: string }) {
   return (
     <div className="game">
       <div className="game-board">
-        <CapturedPieces material={material} side={top} />
+        {playerRow(top)}
         <Board
           id={`online-${code}`}
           fen={shown.fen}
@@ -132,7 +150,7 @@ function OnlineRoom({ code }: { code: string }) {
             return true;
           }}
         />
-        <CapturedPieces material={material} side={orientation} />
+        {playerRow(orientation)}
       </div>
 
       <aside className="card game-side">
@@ -152,6 +170,9 @@ function OnlineRoom({ code }: { code: string }) {
         </p>
         <p className="muted small" data-testid="role">
           {roleText(role)}
+        </p>
+        <p className="muted small">
+          Clock: <span data-testid="time-control">{timeControlLabel(room.timeControl)}</span>
         </p>
         {room.startFen && (
           <p className="muted small" data-testid="handicap">
