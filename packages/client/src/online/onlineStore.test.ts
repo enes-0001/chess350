@@ -52,6 +52,22 @@ describe('onlineReducer (SDD §8.2)', () => {
     expect(s.notice).toBe('It is not your turn.');
   });
 
+  it('remembers when the current snapshot arrived (clock interpolation, SDD §8.4)', () => {
+    let s = onlineReducer(initialOnlineState, {
+      type: 'joined',
+      role: 'white',
+      room: room(1),
+      receivedAt: 100,
+    });
+    expect(s.receivedAt).toBe(100);
+    s = onlineReducer(s, { type: 'state', room: room(1), receivedAt: 200 }); // stale: ignored
+    expect(s.receivedAt).toBe(100);
+    s = onlineReducer(s, { type: 'state', room: room(2), receivedAt: 300 });
+    expect(s.receivedAt).toBe(300);
+    s = onlineReducer(s, { type: 'joined', role: 'white', room: room(1), receivedAt: 400 }); // older ack
+    expect(s.receivedAt).toBe(300);
+  });
+
   it('presence updates merge into the snapshot without a version change', () => {
     const s = onlineReducer(joined(2), {
       type: 'presence',

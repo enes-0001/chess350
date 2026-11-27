@@ -50,7 +50,7 @@ export function useOnlineGame(code: string) {
           joinedOnce = true;
           const { role, token, state: room } = ack.data;
           const tokenVolatile = token ? !saveToken(code, token) : undefined;
-          dispatch({ type: 'joined', role, room, tokenVolatile });
+          dispatch({ type: 'joined', role, room, tokenVolatile, receivedAt: performance.now() });
         },
       );
     });
@@ -58,7 +58,9 @@ export function useOnlineGame(code: string) {
     socket.io.on('reconnect_attempt', () =>
       dispatch({ type: 'connection', connection: 'reconnecting' }),
     );
-    socket.on(S2C.roomState, (room: RoomState) => dispatch({ type: 'state', room }));
+    socket.on(S2C.roomState, (room: RoomState) =>
+      dispatch({ type: 'state', room, receivedAt: performance.now() }),
+    );
     socket.on(S2C.roomPresence, (presence: Presence) => dispatch({ type: 'presence', presence }));
     socket.on(S2C.roomClosed, ({ reason }: { reason: RoomClosedReason }) =>
       dispatch({ type: 'closed', reason }),

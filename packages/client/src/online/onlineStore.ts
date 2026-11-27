@@ -17,13 +17,15 @@ export interface OnlineState {
   notice: string | null;
   /** The seat token could only be kept in memory (no localStorage). */
   tokenVolatile: boolean;
+  /** performance.now() when `room` last arrived; clocks count down from here (SDD §8.4). */
+  receivedAt: number;
 }
 
 export type OnlineAction =
   | { type: 'connection'; connection: Connection }
-  | { type: 'joined'; role: Role; room: RoomState; tokenVolatile?: boolean }
+  | { type: 'joined'; role: Role; room: RoomState; tokenVolatile?: boolean; receivedAt?: number }
   | { type: 'joinFailed'; code: ErrorCode }
-  | { type: 'state'; room: RoomState }
+  | { type: 'state'; room: RoomState; receivedAt?: number }
   | { type: 'presence'; presence: Presence }
   | { type: 'closed'; reason: RoomClosedReason }
   | { type: 'pending'; uci: Uci; ply: number }
@@ -40,12 +42,14 @@ export const initialOnlineState: OnlineState = {
   closed: null,
   notice: null,
   tokenVolatile: false,
+  receivedAt: 0,
 };
 
 /** Drops the optimistic move once the server state has moved past it. */
-function withRoom(state: OnlineState, room: RoomState): OnlineState {
+function withRoom(state: OnlineState, room: RoomState, receivedAt = 0): OnlineState {
+  if (room === state.room) return state;
   const pending = state.pending && room.ply === state.pending.ply ? state.pending : null;
-  return { ...state, room, pending };
+  return { ...state, room, pending, receivedAt };
 }
 
 export function onlineReducer(state: OnlineState, action: OnlineAction): OnlineState {
@@ -56,7 +60,7 @@ export function onlineReducer(state: OnlineState, action: OnlineAction): OnlineS
       // The ack may arrive after a broadcast of the same version: keep the newest.
       const room = state.room && state.room.v > action.room.v ? state.room : action.room;
       return {
-        ...withRoom(state, room),
+        ...withRoom(state, room, action.receivedAt),
         role: action.role,
         joinError: null,
         tokenVolatile: action.tokenVolatile ?? state.tokenVolatile,
@@ -67,7 +71,7 @@ export function onlineReducer(state: OnlineState, action: OnlineAction): OnlineS
     case 'state':
       // Stale snapshots are ignored (invariant #6).
       if (state.room && action.room.v <= state.room.v) return state;
-      return withRoom(state, action.room);
+      return withRoom(state, action.room, action.receivedAt);
     case 'presence':
       return state.room ? { ...state, room: { ...state.room, presence: action.presence } } : state;
     case 'closed':
