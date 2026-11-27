@@ -1,5 +1,6 @@
 // Room / RoomManager unit tests (SDD §16.2). Time is FakeTime: no real waiting.
 import {
+  CLOCK_GRACE_MS,
   FINISHED_ROOM_TTL_MS,
   FIRST_MOVE_TIMEOUT_MS,
   INACTIVE_ROOM_TTL_MS,
@@ -227,5 +228,95 @@ describe('Room / RoomManager', () => {
     expect(room.move('white', 'd1h5', 2)).toMatchObject({ error: { code: 'ILLEGAL_MOVE' } });
     expect(room.snapshot().startFen).toBe(odds.fen);
     expect(started().room.snapshot().startFen).toBeNull();
+  });
+});
+
+/** A started 5+3 game: creator white, guest black. */
+function timedGame(fen?: string) {
+  const time = new FakeTime();
+  const changes: number[] = [];
+  const manager = new RoomManager({
+    time,
+    scheduler: time,
+    randomInt: () => 0,
+    onChange: (r) => changes.push(r.version),
+  });
+  const tc = { initialMs: 300_000, incrementMs: 3000 };
+  const { room, token } = manager.create({ color: 'white', timeControl: tc }, fen ?? null);
+  room.join('creator', token);
+  room.join('guest');
+  return { time, room, changes };
+}
+
+describe('Room clocks (S4-02, F16)', () => {
+  it('clocks start after ply 2, deduct elapsed time and add the increment', () => {
+    const { time, room } = timedGame();
+    expect(room.snapshot().clock).toEqual({ whiteMs: 300_000, blackMs: 300_000, running: null });
+    time.advance(10_000);
+    play(room, 'e2e4');
+    time.advance(10_000);
+    play(room, 'e7e5');
+    expect(room.snapshot().clock).toEqual({ whiteMs: 300_000, blackMs: 300_000, running: 'white' });
+
+    time.advance(4000);
+    expect(room.snapshot().clock?.whiteMs).toBe(296_000); // computed at send time (§9 rule 6)
+    play(room, 'g1f3');
+    expect(room.snapshot().clock).toEqual({ whiteMs: 299_000, blackMs: 300_000, running: 'black' });
+  });
+
+  it('the flag timer ends the game on time; clocks freeze', () => {
+    const { time, room, changes } = timedGame();
+    play(room, 'e2e4 e7e5');
+    const before = changes.length;
+    time.advance(300_000 + CLOCK_GRACE_MS - 1);
+    expect(room.status).toBe('active');
+    time.advance(1);
+    expect(room.snapshot()).toMatchObject({
+      status: 'finished',
+      outcome: { result: '0-1', termination: 'timeout', winner: 'black' },
+      clock: { whiteMs: 0, blackMs: 300_000, running: null },
+    });
+    expect(changes.length).toBe(before + 1);
+    expect(time.pending).toBe(0);
+  });
+
+  it('a move arriving after the flag loses on time instead of being played', () => {
+    const { time, room } = timedGame();
+    play(room, 'e2e4 e7e5');
+    // Simulate the move racing the flag timer: cancel the timer, then let time pass.
+    time.clearTimeout(room.timers.flag);
+    time.advance(300_000 + CLOCK_GRACE_MS);
+    expect(room.status).toBe('active');
+    expect(room.move('white', 'g1f3', 2)).toMatchObject({ error: { code: 'GAME_OVER' } });
+    expect(room.snapshot()).toMatchObject({ ply: 2, outcome: { termination: 'timeout' } });
+  });
+
+  it('a move inside the grace period counts, but without increment', () => {
+    const { time, room } = timedGame();
+    play(room, 'e2e4 e7e5');
+    time.advance(300_000 + 100);
+    play(room, 'g1f3');
+    expect(room.snapshot().clock).toMatchObject({ whiteMs: 0, running: 'black' });
+  });
+
+  it('T-C5: flag against a side that cannot mate is a draw', () => {
+    // Black: king + knight only. White flags → black cannot mate → draw.
+    const { time, room } = timedGame('4k3/8/8/8/8/8/3n4/R3K3 w - - 0 1');
+    play(room, 'a1a2 d2b3');
+    time.advance(300_000 + CLOCK_GRACE_MS);
+    expect(room.snapshot().outcome).toEqual({
+      result: '1/2-1/2',
+      termination: 'timeout-vs-insufficient',
+      winner: null,
+    });
+  });
+
+  it('resign stops the clock and its timer', () => {
+    const { time, room } = timedGame();
+    play(room, 'e2e4 e7e5');
+    time.advance(5000);
+    room.resign('white');
+    expect(room.snapshot().clock).toEqual({ whiteMs: 295_000, blackMs: 300_000, running: null });
+    expect(time.pending).toBe(0);
   });
 });

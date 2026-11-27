@@ -4,15 +4,23 @@
 //   - time only via injected TimeSource/Scheduler (invariant #3, enforced by ESLint)
 //   - every change bumps `version` (invariant #6) — always through `changed()`
 // Backlog: S3-01 (seats/join), S3-02 (moves), S3-03 (resign/draw/abort), S4-02 (clocks),
-// S4-03 (abandon timer).
+// S4-03 (abandon timer, still to do).
 
 import {
+  CLOCK_GRACE_MS,
   ChessGame,
   FIRST_MOVE_TIMEOUT_MS,
   MAX_SPECTATORS,
+  createClock,
   fail,
+  flagged,
   ok,
+  onMove,
   otherColor,
+  remaining,
+  startFor,
+  stop,
+  timeoutOutcome,
   type Ack,
   type ChatMessage,
   type ClockState,
@@ -75,6 +83,7 @@ export class Room {
     readonly startFen: string | null = null,
   ) {
     this.game = startFen ? ChessGame.fromFen(startFen) : new ChessGame();
+    this.clock = timeControl ? createClock(timeControl) : null;
     this.createdAt = deps.time.now();
     this.lastActivityAt = this.createdAt;
   }
@@ -179,7 +188,18 @@ export class Room {
     if (ply !== this.game.ply) {
       return fail('STALE_PLY', `Expected ply ${this.game.ply}, got ${ply}. Resync.`);
     }
+
+    // SDD §9 rule 3: a move that arrives after the flag (plus grace) loses on time.
+    // The flag timer normally fires first; this covers a move racing it.
+    const now = this.deps.time.now();
+    if (this.clock && flagged(this.clock, now, CLOCK_GRACE_MS) === seat) {
+      this.finishOnTime(seat);
+      this.changed();
+      return GAME_OVER();
+    }
+
     if (!this.game.tryMove(uci).ok) return fail('ILLEGAL_MOVE', `Illegal move: ${uci}`);
+    this.advanceClock(seat, now);
 
     this.drawOfferedSinceMove[seat] = false;
     // A11: a move by the player who received the offer declines it.
@@ -276,9 +296,7 @@ export class Room {
       ply: this.game.ply,
       inCheck: this.game.inCheck(),
       lastMove: last ? { from: last.uci.slice(0, 2), to: last.uci.slice(2, 4) } : null,
-      clock: this.clock
-        ? { whiteMs: this.clock.whiteMs, blackMs: this.clock.blackMs, running: this.clock.running }
-        : null,
+      clock: this.clockSnapshot(),
       presence: this.presence(),
       seatsTaken: { white: this.seats.white !== null, black: this.seats.black !== null },
       drawOfferBy: this.drawOfferBy,
@@ -290,12 +308,59 @@ export class Room {
     return state;
   }
 
+  /** SDD §9 rule 6: remaining times computed at send time; the client only interpolates. */
+  private clockSnapshot(): RoomState['clock'] {
+    const c = this.clock;
+    if (!c) return null;
+    const now = this.deps.time.now();
+    return {
+      whiteMs: Math.max(0, remaining(c, 'white', now)),
+      blackMs: Math.max(0, remaining(c, 'black', now)),
+      running: c.running,
+    };
+  }
+
   // ---------------------------------------------------------------- internals
 
   private changed(): void {
     this.version++;
     this.lastActivityAt = this.deps.time.now();
     this.deps.onChange?.(this);
+  }
+
+  /** S4-02: deduct the mover's time; white's clock starts after ply 2 (SDD §9 rules 2–3). */
+  private advanceClock(mover: Color, now: number): void {
+    if (!this.clock || !this.timeControl) return;
+    this.clock = onMove(this.clock, mover, now, this.timeControl);
+    if (this.game.ply === 2) this.clock = startFor(this.clock, 'white', now);
+    this.armFlagTimer();
+  }
+
+  /** `loser` ran out of time: timeout, or a draw if the opponent cannot mate (A5). */
+  private finishOnTime(loser: Color): void {
+    this.finish(timeoutOutcome(loser, this.game.canMate(otherColor(loser))));
+  }
+
+  /** SDD §7.5: fires when the running side reaches −CLOCK_GRACE_MS, then re-checks. */
+  private armFlagTimer(): void {
+    this.clearTimer('flag');
+    const clock = this.clock;
+    if (!clock?.running) return;
+    const due = remaining(clock, clock.running, this.deps.time.now()) + CLOCK_GRACE_MS;
+    this.timers.flag = this.deps.scheduler.setTimeout(
+      () => {
+        this.timers.flag = undefined;
+        if (this.status !== 'active' || !this.clock) return;
+        const loser = flagged(this.clock, this.deps.time.now(), CLOCK_GRACE_MS);
+        if (!loser) {
+          this.armFlagTimer(); // the clock changed since arming: wait for the new deadline
+          return;
+        }
+        this.finishOnTime(loser);
+        this.changed();
+      },
+      Math.max(0, due),
+    );
   }
 
   private finish(outcome: Outcome): void {
@@ -306,6 +371,7 @@ export class Room {
     this.status = status;
     this.outcome = outcome;
     this.endedAt = this.deps.time.now();
+    if (this.clock) this.clock = stop(this.clock, this.endedAt);
     this.drawOfferBy = null;
     this.takebackOfferBy = null;
     this.dispose();

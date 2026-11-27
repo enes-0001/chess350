@@ -174,14 +174,27 @@ describe('server smoke', () => {
     });
   });
 
-  it('timed games are refused until clocks exist (S4-02)', async () => {
+  it('timed games: room:create with a time control; snapshots carry the clock (S4-02)', async () => {
     const a = client(ALLOWED);
     await connected(a);
-    const ack = await emit(a, C2S.roomCreate, {
+    const created = await emit<RoomCreateResult>(a, C2S.roomCreate, {
       color: 'white',
       timeControl: { initialMs: 180_000, incrementMs: 2000 },
     });
-    expect(ack).toMatchObject({ ok: false, error: { code: 'NOT_ALLOWED' } });
+    if (!created.ok) throw new Error('create failed');
+    const join = await emit<RoomJoinResult>(a, C2S.roomJoin, {
+      code: created.data.code,
+      token: created.data.token,
+    });
+    expect(join).toMatchObject({
+      ok: true,
+      data: {
+        state: {
+          timeControl: { initialMs: 180_000, incrementMs: 2000 },
+          clock: { whiteMs: 180_000, blackMs: 180_000, running: null },
+        },
+      },
+    });
   });
 
   it('T-H8: room:create with removed squares starts a handicap game; bad setups are refused', async () => {
