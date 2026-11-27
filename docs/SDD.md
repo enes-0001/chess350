@@ -530,7 +530,7 @@ Limits live in `config.ts` so they are easy to tune after the load test.
 - **Persistence:** moves and the redo stack are saved to `localStorage` (`350chess:local-game`), wrapped in try/catch, and validated on load. A reload never loses a local game. This is a per-device convenience, not game history (F21 stays out of scope).
 - **PGN (F24):** "Download PGN" exports `ChessGame.toPgn()` with Seven Tag Roster headers.
 - **Flip after each move (F14):** an optional toggle.
-- **Handicap games (S2-10, proposed, not in the SRS, pending client approval at Sync 1, ADR-015):** "♟ Handicap game…" opens a setup panel. Presets remove one piece from the side giving odds: Queen d1/d8, Rook a1/a8, Knight b1/b8, Bishop c1/c8, Pawn f2/f7. "Custom" lets players click any non-king piece on the board to remove or restore it. `core/rules/handicap.ts` (`handicapFen`) builds the start FEN and drops castling rights for removed rooks; any such position is legal, because no line piece sees the enemy king at the start. White always moves first. The reducer state gains `startFen` (null = standard), which is persisted (older saves load as standard games). Captured pieces are counted against `startFen`, so removed pieces are not shown as captured, while the material balance shows the odds. PGN gets `[SetUp "1"]` + `[FEN …]`. A setup that is already a draw (only kings left) cannot be started. **Online is not supported yet:** it would need an optional start position in `room:create` and `RoomState` (§11), designed after Sync 1.
+- **Handicap games (S2-10, proposed, not in the SRS, pending client approval at Sync 1, ADR-015):** "♟ Handicap game…" opens a setup panel. Presets remove one piece from the side giving odds: Queen d1/d8, Rook a1/a8, Knight b1/b8, Bishop c1/c8, Pawn f2/f7. "Custom" lets players click any non-king piece on the board to remove or restore it. `core/rules/handicap.ts` (`handicapFen`) builds the start FEN and drops castling rights for removed rooks; any such position is legal, because no line piece sees the enemy king at the start. White always moves first. The reducer state gains `startFen` (null = standard), which is persisted (older saves load as standard games). Captured pieces are counted against `startFen`, so removed pieces are not shown as captured, while the material balance shows the odds. PGN gets `[SetUp "1"]` + `[FEN …]`. A setup that is already a draw (only kings left) cannot be started. **Online (added 2026-11-27):** `room:create` takes an optional `removed` list of squares (never a FEN, so the client cannot choose an arbitrary position, P1). The server builds the position with `handicapStart` (`BAD_REQUEST` for kings, empty squares or a setup that is already over) and `RoomState.startFen` carries it to every client. The online create dialog offers the presets only; custom removal stays local.
 - **Clocks:** the same `core/clock` functions with `performance.now()`. Flag detection uses a local timer.
 - **Bot (F15, Could):** Stockfish WASM in a Web Worker with UCI options `UCI_LimitStrength=true`, `UCI_Elo=1500` and a small think time. The UI never blocks.
 
@@ -636,17 +636,17 @@ A move by the player who received a draw offer implicitly declines it (A11).
 
 ### 11.3 Client → server events
 
-| Event                   | Payload (zod)                                                                          | Ack `data`                                                                  | Errors                                                                    |
-| ----------------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `room:create`           | `{ color: 'white'\|'black'\|'random', timeControl: {initialMs, incrementMs} \| null }` | `{ code, token, color }`                                                    | `BAD_REQUEST`, `RATE_LIMITED`                                             |
-| `room:join`             | `{ code: string(6), token?: string }`                                                  | `{ role: 'white'\|'black'\|'spectator', token?: string, state: RoomState }` | `ROOM_NOT_FOUND`, `ROOM_EXPIRED`, `ROOM_FULL`, `RATE_LIMITED`             |
-| `room:cancel`           | `{}`                                                                                   | —                                                                           | `NOT_ALLOWED`                                                             |
-| `game:move`             | `{ uci: string, ply: number }`                                                         | —                                                                           | `NOT_A_PLAYER`, `NOT_YOUR_TURN`, `STALE_PLY`, `ILLEGAL_MOVE`, `GAME_OVER` |
-| `game:resign`           | `{}`                                                                                   | —                                                                           | `NOT_A_PLAYER`, `GAME_OVER`, `NOT_ALLOWED`                                |
-| `game:abort`            | `{}`                                                                                   | —                                                                           | `NOT_ALLOWED`, `GAME_OVER`                                                |
-| `game:draw`             | `{ action: 'offer'\|'accept'\|'decline' }`                                             | —                                                                           | `NOT_ALLOWED`, `GAME_OVER`                                                |
-| `game:takeback` (Could) | `{ action: 'request'\|'accept'\|'decline' }`                                           | —                                                                           | `NOT_ALLOWED`                                                             |
-| `chat:send` (Could)     | `{ text: string(1..200) }`                                                             | —                                                                           | `RATE_LIMITED`, `BAD_REQUEST`                                             |
+| Event                   | Payload (zod)                                                                                                                        | Ack `data`                                                                  | Errors                                                                    |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `room:create`           | `{ color: 'white'\|'black'\|'random', timeControl: {initialMs, incrementMs} \| null, removed?: string[] }` (handicap squares, S2-10) | `{ code, token, color }`                                                    | `BAD_REQUEST`, `RATE_LIMITED`                                             |
+| `room:join`             | `{ code: string(6), token?: string }`                                                                                                | `{ role: 'white'\|'black'\|'spectator', token?: string, state: RoomState }` | `ROOM_NOT_FOUND`, `ROOM_EXPIRED`, `ROOM_FULL`, `RATE_LIMITED`             |
+| `room:cancel`           | `{}`                                                                                                                                 | —                                                                           | `NOT_ALLOWED`                                                             |
+| `game:move`             | `{ uci: string, ply: number }`                                                                                                       | —                                                                           | `NOT_A_PLAYER`, `NOT_YOUR_TURN`, `STALE_PLY`, `ILLEGAL_MOVE`, `GAME_OVER` |
+| `game:resign`           | `{}`                                                                                                                                 | —                                                                           | `NOT_A_PLAYER`, `GAME_OVER`, `NOT_ALLOWED`                                |
+| `game:abort`            | `{}`                                                                                                                                 | —                                                                           | `NOT_ALLOWED`, `GAME_OVER`                                                |
+| `game:draw`             | `{ action: 'offer'\|'accept'\|'decline' }`                                                                                           | —                                                                           | `NOT_ALLOWED`, `GAME_OVER`                                                |
+| `game:takeback` (Could) | `{ action: 'request'\|'accept'\|'decline' }`                                                                                         | —                                                                           | `NOT_ALLOWED`                                                             |
+| `chat:send` (Could)     | `{ text: string(1..200) }`                                                                                                           | —                                                                           | `RATE_LIMITED`, `BAD_REQUEST`                                             |
 
 The socket's room and role come from its earlier `room:join`. Commands do not repeat `code` or `token`.
 
@@ -667,6 +667,7 @@ interface RoomState {
   code: string;
   status: 'waiting' | 'active' | 'finished' | 'aborted';
   timeControl: TimeControl | null;
+  startFen: string | null; // handicap start position (S2-10); null = standard
   fen: string;
   moves: { uci: string; san: string }[]; // full list; review and PGN derive from it
   turn: Color;
@@ -894,13 +895,16 @@ sequenceDiagram
 
 **Handicap (core, S2-10, proposed)**
 
-| ID   | Test                                                                                         |
-| ---- | -------------------------------------------------------------------------------------------- |
-| T-H1 | No removed pieces gives the standard start FEN.                                              |
-| T-H2 | Each preset removes its traditional square for the side giving odds.                         |
-| T-H3 | Removing a rook drops exactly that castling right (castling really impossible on that side). |
-| T-H4 | Kings, empty and invalid squares cannot be removed.                                          |
-| T-H5 | Every removal gives a legal game, white to move, nobody in check.                            |
+| ID   | Test                                                                                                  |
+| ---- | ----------------------------------------------------------------------------------------------------- |
+| T-H1 | No removed pieces gives the standard start FEN.                                                       |
+| T-H2 | Each preset removes its traditional square for the side giving odds.                                  |
+| T-H3 | Removing a rook drops exactly that castling right (castling really impossible on that side).          |
+| T-H4 | Kings, empty and invalid squares cannot be removed.                                                   |
+| T-H5 | Every removal gives a legal game, white to move, nobody in check.                                     |
+| T-H6 | `handicapStart`: no removal → null, valid removal → FEN, kings / empty squares / dead setups refused. |
+| T-H7 | A handicap room starts from its FEN, white moves first, snapshots carry `startFen`.                   |
+| T-H8 | `room:create` with `removed` over sockets; bad setups get `BAD_REQUEST`.                              |
 
 **Clock (core, fake time)**
 
@@ -1122,3 +1126,4 @@ We played test games on lichess.org and read parts of its open-source code. Summ
 | 0.2     | 2026-11-09 | Checkpoint 1 (offline local mode): `ChessGame.fromFen`/`needsPromotion`/`movesUci` (§6.1), local persistence + review (§8.5), hand-written service worker (§8.7, ADR-013)                                                                         | Team (AI-assisted)                             |
 | 0.3     | 2026-11-16 | Proposed handicap games in local mode (§8.5, §16.2 T-H1–T-H5, §21 Q7, ADR-015), pending client approval                                                                                                                                           | Team (AI-assisted)                             |
 | 0.4     | 2026-11-27 | Online MVP (S3-01–S3-05, S3-07, S4-04): `Room`/`RoomManager` with `onChange`/`onClosed` broadcast hooks, room sweep, client `onlineStore` + `useOnlineGame`, create dialog. Timed games are refused with `NOT_ALLOWED` until clocks land (S4-02). | Team (AI-assisted)                             |
+| 0.5     | 2026-11-27 | Handicap games online (§8.5, §11.3 `removed`, §11.5 `startFen`, T-H6–T-H8), still pending client approval (ADR-015)                                                                                                                               | Team (AI-assisted)                             |
