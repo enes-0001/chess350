@@ -42,17 +42,28 @@ export class RoomManager {
     return this.tombstones.has(code);
   }
 
-  /** Creates a room + the creator's seat. Returns code, token, resolved colour (SDD §7.4). */
-  create(payload: RoomCreatePayload): { code: string; token: string; color: Color; room: Room } {
+  /**
+   * Creates a room + the creator's seat. Returns code, token, resolved colour (SDD §7.4).
+   * `startFen` is a handicap start position from core's `handicapStart` (S2-10), or null.
+   */
+  create(
+    payload: RoomCreatePayload,
+    startFen: string | null = null,
+  ): { code: string; token: string; color: Color; room: Room } {
     const random = this.deps.randomInt ?? cryptoRandomInt;
     const color: Color =
       payload.color === 'random' ? (random(2) === 0 ? 'white' : 'black') : payload.color;
     const code = newCode((c) => this.rooms.has(c) || this.tombstones.has(c), random);
-    const room = new Room(code, payload.timeControl, {
-      time: this.deps.time,
-      scheduler: this.deps.scheduler,
-      onChange: (r) => this.deps.onChange?.(r),
-    });
+    const room = new Room(
+      code,
+      payload.timeControl,
+      {
+        time: this.deps.time,
+        scheduler: this.deps.scheduler,
+        onChange: (r) => this.deps.onChange?.(r),
+      },
+      startFen,
+    );
     const token = room.createSeat(color);
     this.rooms.set(code, room);
     return { code, token, color, room };

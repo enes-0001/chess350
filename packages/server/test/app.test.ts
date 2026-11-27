@@ -184,6 +184,31 @@ describe('server smoke', () => {
     expect(ack).toMatchObject({ ok: false, error: { code: 'NOT_ALLOWED' } });
   });
 
+  it('T-H8: room:create with removed squares starts a handicap game; bad setups are refused', async () => {
+    const a = client(ALLOWED);
+    await connected(a);
+    const created = await emit<RoomCreateResult>(a, C2S.roomCreate, {
+      color: 'black',
+      timeControl: null,
+      removed: ['d1'],
+    });
+    if (!created.ok) throw new Error('create failed');
+    const join = await emit<RoomJoinResult>(a, C2S.roomJoin, {
+      code: created.data.code,
+      token: created.data.token,
+    });
+    expect(join).toMatchObject({
+      ok: true,
+      data: { state: { startFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNB1KBNR w KQkq - 0 1' } },
+    });
+
+    for (const removed of [['e1'], ['e4']]) {
+      expect(
+        await emit(a, C2S.roomCreate, { color: 'white', timeControl: null, removed }),
+      ).toMatchObject({ ok: false, error: { code: 'BAD_REQUEST' } });
+    }
+  });
+
   it.todo('T-P5: rate limits trigger');
   it.todo('T-P7: chat sanitisation');
 });

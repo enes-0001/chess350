@@ -11,6 +11,7 @@ import {
   gameDrawSchema,
   gameMoveSchema,
   gameTakebackSchema,
+  handicapStart,
   ok,
   roomCreateSchema,
   roomJoinSchema,
@@ -74,8 +75,10 @@ export function registerSocketHandlers(io: Server, deps: SocketDeps): void {
         // Clocks are sprint 4 (S4-01, S4-02). Refuse rather than run a timed game without a clock.
         return todo('S4-02 clocks');
       }
-      const { code, token, color } = rooms.create(payload);
-      logger.info({ code, color }, 'room created');
+      const start = handicapStart(payload.removed ?? []);
+      if (!start.ok) return fail('BAD_REQUEST', start.message);
+      const { code, token, color } = rooms.create(payload, start.fen);
+      logger.info({ code, color, handicap: start.fen !== null }, 'room created');
       return ok<RoomCreateResult>({ code, token, color });
     });
 

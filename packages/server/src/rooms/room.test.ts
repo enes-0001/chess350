@@ -4,6 +4,7 @@ import {
   FIRST_MOVE_TIMEOUT_MS,
   INACTIVE_ROOM_TTL_MS,
   MAX_SPECTATORS,
+  handicapFen,
   type Ack,
 } from '@chess350/core';
 import { describe, expect, it } from 'vitest';
@@ -210,5 +211,21 @@ describe('Room / RoomManager', () => {
     expect(s.room.canCancel('white').ok).toBe(true);
     s.room.join('guest');
     expect(s.room.canCancel('white')).toMatchObject({ error: { code: 'NOT_ALLOWED' } });
+  });
+
+  it('T-H7: a handicap room starts from its FEN, white moves first, the snapshot carries it', () => {
+    const time = new FakeTime();
+    const manager = new RoomManager({ time, scheduler: time, randomInt: () => 0 });
+    const odds = handicapFen(['d1']);
+    if (!odds.ok) throw new Error('bad setup');
+    const { room, token } = manager.create({ color: 'white', timeControl: null }, odds.fen);
+    room.join('creator', token);
+    room.join('guest');
+    expect(room.snapshot()).toMatchObject({ startFen: odds.fen, fen: odds.fen, turn: 'white' });
+    play(room, 'e2e4 e7e5');
+    // White has no queen: the scholar's-mate queen move is illegal.
+    expect(room.move('white', 'd1h5', 2)).toMatchObject({ error: { code: 'ILLEGAL_MOVE' } });
+    expect(room.snapshot().startFen).toBe(odds.fen);
+    expect(started().room.snapshot().startFen).toBeNull();
   });
 });

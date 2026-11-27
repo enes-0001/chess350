@@ -54,7 +54,7 @@ export class Room {
   status: RoomStatus = 'waiting';
   readonly seats: { white: Seat | null; black: Seat | null } = { white: null, black: null };
   readonly spectators = new Set<string>();
-  readonly game = new ChessGame();
+  readonly game: ChessGame;
   clock: ClockState | null = null;
   drawOfferBy: Color | null = null;
   takebackOfferBy: Color | null = null;
@@ -71,7 +71,10 @@ export class Room {
     readonly code: string,
     readonly timeControl: TimeControl | null,
     private readonly deps: RoomDeps,
+    /** Handicap start position (S2-10), already validated by core's handicapStart. */
+    readonly startFen: string | null = null,
   ) {
+    this.game = startFen ? ChessGame.fromFen(startFen) : new ChessGame();
     this.createdAt = deps.time.now();
     this.lastActivityAt = this.createdAt;
   }
@@ -266,6 +269,7 @@ export class Room {
       code: this.code,
       status: this.status,
       timeControl: this.timeControl,
+      startFen: this.startFen,
       fen: this.game.fen,
       moves: this.game.history.map((m) => ({ uci: m.uci, san: m.san })),
       turn: this.game.turn,
@@ -327,5 +331,5 @@ export class Room {
   }
 }
 
-/** Ply index (0-based) → colour that plays it in a standard game. */
+/** Ply index (0-based) → colour that plays it. White moves first in handicap games too. */
 const colorOfPly = (ply: number): Color => (ply % 2 === 0 ? 'white' : 'black');
