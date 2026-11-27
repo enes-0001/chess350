@@ -1,6 +1,6 @@
 // Online journeys from SDD §16.3. Two players = two browser contexts (separate localStorage).
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { clickMoves, movesList, status } from './helpers';
+import { clickMoves, movesList, square, status } from './helpers';
 
 /** Player 1 creates an untimed game as white; player 2 opens the invite link. */
 async function startGame(browser: Browser, page: Page) {
@@ -100,6 +100,31 @@ test('E7: a spectator joins a full room and cannot move', async ({ browser, page
   await clickMoves(spectator, 'e2e4');
   await expect(movesList(page).getByRole('button')).toHaveCount(0);
   await expect(page.getByTestId('presence')).toContainText('1 watching');
+  await ctx2.close();
+});
+
+test('S2-10: online queen-odds game — both players see the position; the missing queen cannot move', async ({
+  browser,
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Create online game' }).click();
+  await page.getByLabel('White', { exact: true }).check();
+  await page.getByRole('combobox', { name: 'Handicap' }).selectOption('queen');
+  await page.getByRole('button', { name: 'Create game' }).click();
+  await expect(page).toHaveURL(/\/g\/[A-Z2-9]{6}$/);
+  const code = (await page.getByTestId('invite-code').textContent())!.trim();
+
+  const ctx2 = await browser.newContext();
+  const p2 = await ctx2.newPage();
+  await p2.goto(`/g/${code}`);
+  for (const p of [page, p2]) {
+    await expect(p.getByTestId('handicap')).toHaveText('Handicap game: White plays without ♕.');
+  }
+  await clickMoves(page, 'e2e4');
+  await clickMoves(p2, 'e7e5');
+  await expect(movesList(page).getByRole('button')).toHaveCount(2);
+  await expect(square(page, 'd1').locator('svg')).toHaveCount(0);
   await ctx2.close();
 });
 
