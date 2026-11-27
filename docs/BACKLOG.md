@@ -66,18 +66,18 @@ online track early (S3-01, S3-04 against a fake store), and reviewing/criticisin
 
 **Goal:** all _Must_ and _Should_ requirements done.
 
-| ID    | Status | Task                                                                                                                    | Req      | Role | Tests             | Depends on   |
-| ----- | ------ | ----------------------------------------------------------------------------------------------------------------------- | -------- | ---- | ----------------- | ------------ |
-| S4-01 | ☐      | Pure clock functions (`remaining`, `startFor`, `onMove`, `flagged`, `stop`)                                             | F16      | C    | T-C1–6            | —            |
-| S4-02 | ☐      | Server clocks: start after ply 2, flag timer + grace, timeout-vs-insufficient, clock in snapshots                       | F16      | S    | T-C5, integration | S4-01, S3-02 |
-| S4-03 | ◐      | Presence (`room:presence`), reconnection via token, 60 s abandon timer, both-disconnected rule                          | F9, F10  | S    | T-M8, T-P4        | S3-01        |
-| S4-04 | ☑      | `sweep()`: 30 min after end, 24 h inactivity, tombstones → `ROOM_EXPIRED`                                               | F23, 5.3 | S    | T-M9              | S3-01        |
-| S4-05 | ◐      | `ChessGame.toPgn` + "Download PGN" button (online and local) — _local done in Checkpoint 1; online button pending_      | F24      | C    | PGN parse test    | S2-01        |
-| S4-06 | ☐      | Client clock display (interpolation from `receivedAt`, low-time style). Presets + custom in Create dialog. Local clocks | F16      | F    | unit, E3          | S4-02        |
-| S4-07 | ☐      | Review after game end + "review available until hh:mm"                                                                  | F22, F23 | F    | E1                | S2-06        |
-| S4-08 | ☐      | E2E E3 (reload), E4 (abandon, shortened grace via env), E5, E6                                                          | —        | Q    | E3–E6             | S4-03        |
-| S4-09 | ☐      | UX: sounds (move/capture/check/end, mute), tab title by state, clear end-of-game texts                                  | 4.1      | F    | manual            | S3-05        |
-| S4-10 | ☑      | Offline: service worker (ADR-013) — local mode works offline after first load                                           | 2.3      | F    | E6 offline        | S2-03        |
+| ID    | Status | Task                                                                                                                                                          | Req      | Role | Tests             | Depends on   |
+| ----- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ---- | ----------------- | ------------ |
+| S4-01 | ☑      | Pure clock functions (`remaining`, `startFor`, `onMove`, `flagged`, `stop`)                                                                                   | F16      | C    | T-C1–6            | —            |
+| S4-02 | ☑      | Server clocks: start after ply 2, flag timer + grace, timeout-vs-insufficient, clock in snapshots                                                             | F16      | S    | T-C5, integration | S4-01, S3-02 |
+| S4-03 | ◐      | Presence (`room:presence`), reconnection via token, 60 s abandon timer, both-disconnected rule                                                                | F9, F10  | S    | T-M8, T-P4        | S3-01        |
+| S4-04 | ☑      | `sweep()`: 30 min after end, 24 h inactivity, tombstones → `ROOM_EXPIRED`                                                                                     | F23, 5.3 | S    | T-M9              | S3-01        |
+| S4-05 | ◐      | `ChessGame.toPgn` + "Download PGN" button (online and local) — _local done in Checkpoint 1; online button pending_                                            | F24      | C    | PGN parse test    | S2-01        |
+| S4-06 | ◐      | Client clock display (interpolation from `receivedAt`, low-time style). Presets + custom in Create dialog. Local clocks — _online done; local clocks pending_ | F16      | F    | unit, E3          | S4-02        |
+| S4-07 | ☐      | Review after game end + "review available until hh:mm"                                                                                                        | F22, F23 | F    | E1                | S2-06        |
+| S4-08 | ☐      | E2E E3 (reload), E4 (abandon, shortened grace via env), E5, E6                                                                                                | —        | Q    | E3–E6             | S4-03        |
+| S4-09 | ☐      | UX: sounds (move/capture/check/end, mute), tab title by state, clear end-of-game texts                                                                        | 4.1      | F    | manual            | S3-05        |
+| S4-10 | ☑      | Offline: service worker (ADR-013) — local mode works offline after first load                                                                                 | 2.3      | F    | E6 offline        | S2-03        |
 
 ## Sprint 5 — _Could_ features & verification (Dec 7 – 13)
 

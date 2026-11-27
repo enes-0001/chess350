@@ -12,7 +12,7 @@ Last updated: 2026-11-09 (Checkpoint 1: offline local mode)
 
 ## 0. Quick start — see the app running (for humans and agents)
 
-**Current status:** Checkpoint 1 is done. **Local mode is fully playable and works offline.** **Online play works for untimed games** (create, join by code or link, server-validated moves, resign, draw, abort, spectators, reconnect after reload). Next: clocks (S4-01/02/06), abandon timer (S4-03), rate limits (S3-06), deployment (S1-05/S3-08).
+**Current status:** Checkpoint 1 is done. **Local mode is fully playable and works offline.** **Online play works, untimed or with clocks** (create, join by code or link, server-validated moves, server-authoritative clocks with presets or custom time, resign, draw, abort, spectators, reconnect after reload, proposed handicap presets). Next: local clocks (rest of S4-06), abandon timer (S4-03), rate limits (S3-06), deployment (S1-05/S3-08).
 
 **Run it.** You need Node 24 and git.
 
@@ -28,7 +28,8 @@ Then open **http://localhost:3000** and click **Play locally**.
 
 - `npm start` runs the production server on :3000 and serves the built client too.
 - **For development with hot reload**, run `npm run dev` and open **http://localhost:5173** instead.
-- **If port 3000 is taken:** on Git Bash / macOS / Linux use `PORT=3100 npm start`; on PowerShell use `$env:PORT=3100; npm start`.
+- **If port 3000 is taken:** on Git Bash / macOS / Linux use `PORT=3100 ALLOWED_ORIGINS=http://localhost:3100 npm start`; on PowerShell use `$env:PORT=3100; $env:ALLOWED_ORIGINS='http://localhost:3100'; npm start`. Without `ALLOWED_ORIGINS` the server only accepts sockets from :3000 and :5173, so online games fail with "The server did not answer".
+- **E2E next to a running server:** `E2E_PORT=3123 npm run e2e`. Otherwise Playwright reuses whatever runs on :3000, which may be an old build.
 
 **What to try:**
 
@@ -51,7 +52,7 @@ npm run e2e
 
 - `npm run check` is lint + format + typecheck + unit/integration tests.
 - `npx playwright install chromium` is needed once only.
-- `npm run e2e` is 33 browser tests (local mode, offline, smoke).
+- `npm run e2e` is 55 browser tests (local mode, handicap, online, offline, smoke), on desktop and mobile.
 
 **Agents:** read §1–§5 and §11 before changing code. The plan with task IDs is [`docs/BACKLOG.md`](docs/BACKLOG.md).
 

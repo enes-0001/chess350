@@ -340,6 +340,7 @@ export function startFor(c: ClockState, color: Color, now: number): ClockState;
 export function onMove(c: ClockState, mover: Color, now: number, tc: TimeControl): ClockState;
 export function flagged(c: ClockState, now: number, graceMs: number): Color | null;
 export function stop(c: ClockState, now: number): ClockState;
+export function timeoutOutcome(loser: Color, opponentCanMate: boolean): Outcome; // rule 4
 ```
 
 Behaviour is specified in §9. All arithmetic uses integer milliseconds. `now` is always passed in (P5).
@@ -572,7 +573,7 @@ Rules (server-authoritative, mirrored in local mode):
    - `elapsed = now − turnStartedAt`
    - If `elapsed > mover's remaining + CLOCK_GRACE_MS`, the move is rejected and the game ends on time. The flag timer normally catches this first.
    - Otherwise: `moverMs = moverMs − elapsed + incrementMs`, then switch `running` to the opponent with `turnStartedAt = now`.
-   - **No increment is given** if the mover had already flagged (same as `scalachess`).
+   - **No increment is given** if the mover had already flagged (same as `scalachess`). A move inside the grace period is accepted and leaves the mover with 0 ms.
 4. **Flag:** `flagged(c, now, grace)` returns the running colour if `remaining ≤ −grace`. The result is `timeout` (opponent wins), or a draw (`timeout-vs-insufficient`) if the opponent `!canMate` (A5).
 5. **Game end** of any kind calls `stop`, which freezes remaining times and sets `running = null`.
 6. **Snapshots** carry `whiteMs`, `blackMs` and `running`, already computed at send time: the running side's `ms` is `remaining(now)`. The client only interpolates (§8.4).
@@ -1120,10 +1121,11 @@ We played test games on lichess.org and read parts of its open-source code. Summ
 
 ## Appendix B — Change log
 
-| Version | Date       | Change                                                                                                                                                                                                                                            | Author                                         |
-| ------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| 0.1     | 2026-11-09 | Initial draft from SRS + lichess research                                                                                                                                                                                                         | Team (AI-assisted, see `docs/ai-usage-log.md`) |
-| 0.2     | 2026-11-09 | Checkpoint 1 (offline local mode): `ChessGame.fromFen`/`needsPromotion`/`movesUci` (§6.1), local persistence + review (§8.5), hand-written service worker (§8.7, ADR-013)                                                                         | Team (AI-assisted)                             |
-| 0.3     | 2026-11-16 | Proposed handicap games in local mode (§8.5, §16.2 T-H1–T-H5, §21 Q7, ADR-015), pending client approval                                                                                                                                           | Team (AI-assisted)                             |
-| 0.4     | 2026-11-27 | Online MVP (S3-01–S3-05, S3-07, S4-04): `Room`/`RoomManager` with `onChange`/`onClosed` broadcast hooks, room sweep, client `onlineStore` + `useOnlineGame`, create dialog. Timed games are refused with `NOT_ALLOWED` until clocks land (S4-02). | Team (AI-assisted)                             |
-| 0.5     | 2026-11-27 | Handicap games online (§8.5, §11.3 `removed`, §11.5 `startFen`, T-H6–T-H8), still pending client approval (ADR-015)                                                                                                                               | Team (AI-assisted)                             |
+| Version | Date       | Change                                                                                                                                                                                                                                                               | Author                                         |
+| ------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| 0.1     | 2026-11-09 | Initial draft from SRS + lichess research                                                                                                                                                                                                                            | Team (AI-assisted, see `docs/ai-usage-log.md`) |
+| 0.2     | 2026-11-09 | Checkpoint 1 (offline local mode): `ChessGame.fromFen`/`needsPromotion`/`movesUci` (§6.1), local persistence + review (§8.5), hand-written service worker (§8.7, ADR-013)                                                                                            | Team (AI-assisted)                             |
+| 0.3     | 2026-11-16 | Proposed handicap games in local mode (§8.5, §16.2 T-H1–T-H5, §21 Q7, ADR-015), pending client approval                                                                                                                                                              | Team (AI-assisted)                             |
+| 0.4     | 2026-11-27 | Online MVP (S3-01–S3-05, S3-07, S4-04): `Room`/`RoomManager` with `onChange`/`onClosed` broadcast hooks, room sweep, client `onlineStore` + `useOnlineGame`, create dialog. Timed games are refused with `NOT_ALLOWED` until clocks land (S4-02).                    | Team (AI-assisted)                             |
+| 0.5     | 2026-11-27 | Handicap games online (§8.5, §11.3 `removed`, §11.5 `startFen`, T-H6–T-H8), still pending client approval (ADR-015)                                                                                                                                                  | Team (AI-assisted)                             |
+| 0.6     | 2026-11-27 | Clocks (S4-01, S4-02, online part of S4-06): pure `core/clock` + `timeoutOutcome`, server flag timer and clock in snapshots (§9 rule 6), client `GameClock` counting down from `receivedAt` (§8.4), presets + custom in the create dialog. Local clocks still to do. | Team (AI-assisted)                             |
