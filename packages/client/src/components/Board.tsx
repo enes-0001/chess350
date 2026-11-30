@@ -16,6 +16,13 @@ export interface BoardProps {
   legalMovesFrom: (square: string) => Uci[];
   /** Returns true when the move was accepted. */
   onMove: (uci: Uci) => boolean;
+  /**
+   * Edit mode (handicap setup, S2-10): while nobody may move, clicking any square calls this.
+   * Omitted = clicks do nothing when `movable` is null.
+   */
+  onEditSquare?: (square: string) => void;
+  /** Squares to mark in edit mode (e.g. pieces removed by a handicap). */
+  markedSquares?: readonly string[];
 }
 
 const PROMOTION_CHOICES = [
@@ -29,6 +36,10 @@ const STYLE = {
   lastMove: { background: 'rgba(205, 210, 106, 0.6)' },
   selected: { background: 'rgba(20, 85, 30, 0.5)' },
   check: { background: 'radial-gradient(circle, rgba(255,0,0,0.8) 0%, rgba(255,0,0,0) 75%)' },
+  marked: {
+    background: 'rgba(200, 60, 60, 0.35)',
+    boxShadow: 'inset 0 0 0 3px rgba(200,60,60,0.8)',
+  },
   target: { background: 'radial-gradient(rgba(20,85,30,0.45) 22%, transparent 23%)' },
   capture: {
     background: 'radial-gradient(transparent 0%, transparent 78%, rgba(20,85,30,0.45) 79%)',
@@ -44,6 +55,8 @@ export function Board({
   checkSquare,
   legalMovesFrom,
   onMove,
+  onEditSquare,
+  markedSquares = [],
 }: BoardProps) {
   // Selection and pending promotion are tied to the position they were made in,
   // so they disappear automatically when the position changes (no effect needed).
@@ -77,6 +90,7 @@ export function Board({
     squareStyles[lastMove.to] = STYLE.lastMove;
   }
   if (checkSquare) squareStyles[checkSquare] = STYLE.check;
+  for (const sq of markedSquares) squareStyles[sq] = STYLE.marked;
   if (selected) squareStyles[selected] = STYLE.selected;
   for (const u of targets) {
     const to = u.slice(2, 4);
@@ -96,7 +110,11 @@ export function Board({
           onPieceDrop: ({ sourceSquare, targetSquare }) =>
             targetSquare ? attempt(sourceSquare, targetSquare) : false,
           onSquareClick: ({ square, piece }) => {
-            if (movable === null || pending) return;
+            if (movable === null) {
+              onEditSquare?.(square);
+              return;
+            }
+            if (pending) return;
             if (selected && targets.some((u) => u.slice(2, 4) === square)) {
               attempt(selected, square);
             } else if (ownPiece(piece?.pieceType) && square !== selected) {

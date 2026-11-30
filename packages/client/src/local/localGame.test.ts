@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  gameOf,
   initialLocalState,
   loadLocalState,
   localReducer,
@@ -11,6 +12,7 @@ import {
 const run = (...actions: LocalAction[]): LocalState =>
   actions.reduce(localReducer, initialLocalState);
 const mv = (uci: string): LocalAction => ({ type: 'move', uci });
+const QUEEN_ODDS = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNB1KBNR w KQkq - 0 1';
 
 describe('localReducer (F12, F13, F22)', () => {
   it('applies legal moves and ignores illegal ones', () => {
@@ -51,6 +53,19 @@ describe('localReducer (F12, F13, F22)', () => {
   it('reset', () => {
     expect(run(mv('e2e4'), { type: 'reset' })).toEqual(initialLocalState);
   });
+
+  it('S2-10: handicap game plays from its start position and keeps it through undo/redo', () => {
+    let s = run({ type: 'reset', startFen: QUEEN_ODDS });
+    expect(s.startFen).toBe(QUEEN_ODDS);
+    s = run({ type: 'reset', startFen: QUEEN_ODDS }, mv('e2e4'), mv('e7e5'));
+    expect(localReducer(s, mv('d1h5'))).toBe(s); // no white queen
+    s = localReducer(localReducer(s, { type: 'undo' }), { type: 'redo' });
+    expect(s.startFen).toBe(QUEEN_ODDS);
+    expect(gameOf(s).fen).toBe('rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNB1KBNR w KQkq - 0 2');
+    expect(run({ type: 'reset', startFen: QUEEN_ODDS }, { type: 'reset' })).toEqual(
+      initialLocalState,
+    );
+  });
 });
 
 describe('local persistence', () => {
@@ -66,8 +81,34 @@ describe('local persistence', () => {
 
   it('round-trips moves and redo', () => {
     vi.stubGlobal('localStorage', memoryStorage());
-    saveLocalState({ moves: ['e2e4'], redo: ['e7e5'], viewPly: 0 });
-    expect(loadLocalState()).toEqual({ moves: ['e2e4'], redo: ['e7e5'], viewPly: null });
+    saveLocalState({ moves: ['e2e4'], redo: ['e7e5'], viewPly: 0, startFen: null });
+    expect(loadLocalState()).toEqual({
+      moves: ['e2e4'],
+      redo: ['e7e5'],
+      viewPly: null,
+      startFen: null,
+    });
+  });
+
+  it('S2-10: round-trips a handicap start position; old saves load as standard games', () => {
+    const store = memoryStorage();
+    vi.stubGlobal('localStorage', store);
+    const s = run({ type: 'reset', startFen: QUEEN_ODDS }, mv('e2e4'));
+    saveLocalState(s);
+    expect(loadLocalState()).toEqual(s);
+    store.setItem('350chess:local-game', JSON.stringify({ moves: ['e2e4'], redo: [] }));
+    expect(loadLocalState().startFen).toBeNull();
+  });
+
+  it('S2-10: rejects a stored game whose moves do not fit its start position', () => {
+    const store = memoryStorage();
+    vi.stubGlobal('localStorage', store);
+    // d1h5 needs the white queen, which queen odds removed.
+    const bad = { moves: ['e2e4', 'e7e5', 'd1h5'], redo: [], startFen: QUEEN_ODDS };
+    store.setItem('350chess:local-game', JSON.stringify(bad));
+    expect(loadLocalState()).toEqual(initialLocalState);
+    store.setItem('350chess:local-game', JSON.stringify({ moves: [], redo: [], startFen: 'junk' }));
+    expect(loadLocalState()).toEqual(initialLocalState);
   });
 
   it('ignores corrupt or invalid data', () => {

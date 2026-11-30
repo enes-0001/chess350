@@ -530,6 +530,7 @@ Limits live in `config.ts` so they are easy to tune after the load test.
 - **Persistence:** moves and the redo stack are saved to `localStorage` (`350chess:local-game`), wrapped in try/catch, and validated on load. A reload never loses a local game. This is a per-device convenience, not game history (F21 stays out of scope).
 - **PGN (F24):** "Download PGN" exports `ChessGame.toPgn()` with Seven Tag Roster headers.
 - **Flip after each move (F14):** an optional toggle.
+- **Handicap games (S2-10, proposed, not in the SRS, pending client approval at Sync 1, ADR-015):** "♟ Handicap game…" opens a setup panel. Presets remove one piece from the side giving odds: Queen d1/d8, Rook a1/a8, Knight b1/b8, Bishop c1/c8, Pawn f2/f7. "Custom" lets players click any non-king piece on the board to remove or restore it. `core/rules/handicap.ts` (`handicapFen`) builds the start FEN and drops castling rights for removed rooks; any such position is legal, because no line piece sees the enemy king at the start. White always moves first. The reducer state gains `startFen` (null = standard), which is persisted (older saves load as standard games). Captured pieces are counted against `startFen`, so removed pieces are not shown as captured, while the material balance shows the odds. PGN gets `[SetUp "1"]` + `[FEN …]`. A setup that is already a draw (only kings left) cannot be started. **Online is not supported yet:** it would need an optional start position in `room:create` and `RoomState` (§11), designed after Sync 1.
 - **Clocks:** the same `core/clock` functions with `performance.now()`. Flag detection uses a local timer.
 - **Bot (F15, Could):** Stockfish WASM in a Web Worker with UCI options `UCI_LimitStrength=true`, `UCI_Elo=1500` and a small think time. The UI never blocks.
 
@@ -891,6 +892,16 @@ sequenceDiagram
 | T-R9  | `canMate` truth table.                                             |
 | T-R10 | Replaying a UCI list reproduces the FEN.                           |
 
+**Handicap (core, S2-10, proposed)**
+
+| ID   | Test                                                                                         |
+| ---- | -------------------------------------------------------------------------------------------- |
+| T-H1 | No removed pieces gives the standard start FEN.                                              |
+| T-H2 | Each preset removes its traditional square for the side giving odds.                         |
+| T-H3 | Removing a rook drops exactly that castling right (castling really impossible on that side). |
+| T-H4 | Kings, empty and invalid squares cannot be removed.                                          |
+| T-H5 | Every removal gives a legal game, white to move, nobody in check.                            |
+
 **Clock (core, fake time)**
 
 | ID   | Test                                           |
@@ -1083,6 +1094,7 @@ Today: 2026-11-09. Final reports due: **2026-12-18 18:00 (KLMS)**. The final pre
 4. Preferred default time control for "Create game" (we propose _Untimed_)?
 5. Any branding or visual preferences (name, colours, board/piece theme)?
 6. Which browsers and devices will the client use for acceptance testing?
+7. **New proposal (S2-10, ADR-015):** handicap ("odds") games, with presets (queen, rook, knight, bishop, pawn odds) and custom piece removal. A local-mode prototype exists on branch `feat/handicap-local`. Do you want it? If yes, also for online games? Are our preset squares (queen's rook / knight / bishop, f-pawn) right, and should the receiving side move first?
 
 ---
 
@@ -1108,3 +1120,4 @@ We played test games on lichess.org and read parts of its open-source code. Summ
 | ------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
 | 0.1     | 2026-11-09 | Initial draft from SRS + lichess research                                                                                                                                 | Team (AI-assisted, see `docs/ai-usage-log.md`) |
 | 0.2     | 2026-11-09 | Checkpoint 1 (offline local mode): `ChessGame.fromFen`/`needsPromotion`/`movesUci` (§6.1), local persistence + review (§8.5), hand-written service worker (§8.7, ADR-013) | Team (AI-assisted)                             |
+| 0.3     | 2026-11-16 | Proposed handicap games in local mode (§8.5, §16.2 T-H1–T-H5, §21 Q7, ADR-015), pending client approval                                                                   | Team (AI-assisted)                             |
