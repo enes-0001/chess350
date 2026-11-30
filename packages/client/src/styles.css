@@ -147,6 +147,33 @@ input {
   color: var(--muted);
 }
 
+.player-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.clock {
+  font-variant-numeric: tabular-nums;
+  font-size: 1.4rem;
+  font-weight: 600;
+  padding: 2px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.clock.running {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.clock.low {
+  color: var(--error);
+}
+
 .captured .lead {
   font-size: 0.9rem;
   font-weight: 600;
@@ -328,4 +355,51 @@ button.link {
 .setup-problem {
   color: var(--accent);
   font-weight: 600;
+}
+
+/* ---- online game (S3-05) ---- */
+.presence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.dot {
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.dot.on {
+  background: var(--accent);
+}
+
+.invite {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.invite-code {
+  font-family: ui-monospace, monospace;
+  font-size: 1.8rem;
+  letter-spacing: 0.2em;
+  margin: 0;
+}
+
+.invite input {
+  letter-spacing: normal;
+  text-transform: none;
+  font-size: 0.85rem;
+}
+
+.invite .row {
+  flex-wrap: wrap;
+}
+
+.invite .row button {
+  flex: 0 0 auto;
 }

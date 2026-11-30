@@ -9,8 +9,8 @@ It is built for the CS350 (KAIST) team project. The client is Team 3, and the re
 | -------------------------------------- | ----------- | -------------------------------------------------------------------------------------------- |
 | Skeleton (tooling, CI, server, client) | ✅ done     | `npm run check`, CI on every push/PR                                                         |
 | **Checkpoint 1 — offline local mode**  | ✅ **done** | Play a full game on one device, also offline. Undo/redo, review, flip, promotion, PGN export |
-| Online play (invite codes)             | ⏳ sprint 3 | Create/join a room, real-time moves validated by the server                                  |
-| Clocks, reconnect, abandonment         | ⏳ sprint 4 | Server-authoritative clocks, rejoin after refresh                                            |
+| Online play (invite codes)             | ✅          | Create/join a room, real-time moves validated by the server                                  |
+| Clocks, reconnect, abandonment         | ◐           | Clocks online and local, rejoin after refresh done; abandon timer in sprint 4                |
 | Could-haves (chat, spectators, bot)    | ⏳ sprint 5 | See [`docs/BACKLOG.md`](docs/BACKLOG.md)                                                     |
 
 ### Checkpoint 1 features

@@ -4,6 +4,7 @@ import { ChessGame } from './chessGame';
 import {
   HANDICAP_PRESET_IDS,
   handicapFen,
+  handicapStart,
   isRemovableSquare,
   presetSquares,
   type HandicapResult,
@@ -87,5 +88,13 @@ describe('handicapFen', () => {
     expect(pgn).toContain('[SetUp "1"]');
     expect(pgn).toContain('[FEN "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNB1KBNR w KQkq - 0 1"]');
     expect(pgn).toContain('1. e4');
+  });
+
+  it('T-H6: handicapStart gives null for no removal, a FEN for a valid one, errors otherwise', () => {
+    expect(handicapStart([])).toEqual({ ok: true, fen: null });
+    expect(handicapStart(['d1'])).toEqual({ ok: true, fen: fenOf(handicapFen(['d1'])) });
+    expect(handicapStart(['e1'])).toMatchObject({ ok: false, error: 'NOT_REMOVABLE' });
+    expect(handicapStart(['e4'])).toMatchObject({ ok: false, error: 'NOT_REMOVABLE' });
+    expect(handicapStart(REMOVABLE)).toMatchObject({ ok: false, error: 'ALREADY_OVER' });
   });
 });

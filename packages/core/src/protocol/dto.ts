@@ -32,6 +32,8 @@ export interface RoomState {
   code: string;
   status: RoomStatus;
   timeControl: TimeControl | null;
+  /** Start position of a handicap game (S2-10); null = the standard start. */
+  startFen: string | null;
   fen: string;
   moves: { uci: string; san: string }[];
   turn: Color;

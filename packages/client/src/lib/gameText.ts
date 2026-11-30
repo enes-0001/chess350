@@ -1,5 +1,6 @@
 // Human-readable game status (SDD §8.6: clear end-of-game messages).
 import type { Color, Outcome } from '@chess350/core';
+import { materialFromFen } from './fen';
 
 const name = (c: Color) => (c === 'white' ? 'White' : 'Black');
 const other = (c: Color): Color => (c === 'white' ? 'black' : 'white');
@@ -31,4 +32,13 @@ export function statusText(turn: Color, inCheck: boolean, outcome: Outcome | nul
     case 'abort':
       return 'Game aborted';
   }
+}
+
+/** "White plays without ♕." for the side panel, from what a handicap start position lacks. */
+export function handicapText(startFen: string): string {
+  const { capturedBy } = materialFromFen(startFen);
+  const parts: string[] = [];
+  if (capturedBy.black) parts.push(`White plays without ${capturedBy.black}`);
+  if (capturedBy.white) parts.push(`Black plays without ${capturedBy.white}`);
+  return `Handicap game: ${parts.join('; ') || 'custom start position'}.`;
 }

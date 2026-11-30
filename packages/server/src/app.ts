@@ -7,7 +7,9 @@ import { createHttpApp } from './http';
 import { createLogger, type Logger } from './infra/logger';
 import { systemScheduler, systemTime, type Scheduler, type TimeSource } from './infra/time';
 import { RoomManager } from './rooms/roomManager';
-import { registerSocketHandlers } from './transport/socket';
+import { registerSocketHandlers, roomBroadcaster } from './transport/socket';
+
+const SWEEP_INTERVAL_MS = 60_000;
 
 export interface AppDeps {
   config: ServerConfig;
@@ -31,7 +33,8 @@ export function createApp({
   logger = createLogger(config.logLevel),
 }: AppDeps): App {
   const startedAt = time.now();
-  const rooms = new RoomManager({ time, scheduler });
+  // `io` is created below; the broadcaster only dereferences it when a room changes.
+  const rooms = new RoomManager({ time, scheduler, ...roomBroadcaster(() => io) });
 
   const httpApp = createHttpApp({
     clientDist: config.clientDist,
@@ -58,6 +61,12 @@ export function createApp({
 
   registerSocketHandlers(io, { rooms, logger });
 
+  // Room TTLs (SDD §7.5): sweep once a minute through the injected scheduler.
+  let sweepTimer = scheduler.setTimeout(function tick() {
+    rooms.sweep();
+    sweepTimer = scheduler.setTimeout(tick, SWEEP_INTERVAL_MS);
+  }, SWEEP_INTERVAL_MS);
+
   return {
     http,
     io,
@@ -68,6 +77,7 @@ export function createApp({
       }),
     close: () =>
       new Promise((resolve) => {
+        scheduler.clearTimeout(sweepTimer);
         io.close(() => resolve());
       }),
   };

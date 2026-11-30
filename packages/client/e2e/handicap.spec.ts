@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => {
 /** react-chessboard renders each piece as an SVG inside its square. */
 const hasPiece = (page: Page, sq: string) => square(page, sq).locator('svg');
 
-const openSetup = (page: Page) => page.getByRole('button', { name: '♟ Handicap game…' }).click();
+const openSetup = (page: Page) => page.getByRole('button', { name: '♟ Handicap / clock…' }).click();
 
 test('S2-10: queen odds for white removes d1 and survives a reload', async ({ page }) => {
   await openSetup(page);

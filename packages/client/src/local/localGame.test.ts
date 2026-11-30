@@ -68,6 +68,71 @@ describe('localReducer (F12, F13, F22)', () => {
   });
 });
 
+describe('local clocks (S4-06, F16)', () => {
+  const TC = { initialMs: 60_000, incrementMs: 2000 }; // 1+2
+  const at = (uci: string, now: number): LocalAction => ({ type: 'move', uci, now });
+  const timed = (...actions: LocalAction[]) => run({ type: 'reset', timeControl: TC }, ...actions);
+
+  it('starts after both first moves, deducts time and adds the increment', () => {
+    let s = timed(at('e2e4', 5000), at('e7e5', 9000));
+    expect(s.clock).toEqual({
+      whiteMs: 60_000,
+      blackMs: 60_000,
+      running: 'white',
+      turnStartedAt: 9000,
+    });
+    s = localReducer(s, at('g1f3', 19_000));
+    expect(s.clock).toEqual({
+      whiteMs: 52_000,
+      blackMs: 60_000,
+      running: 'black',
+      turnStartedAt: 19_000,
+    });
+  });
+
+  it('flag ends the game on time; a late move loses instead of being played', () => {
+    const s = timed(at('e2e4', 0), at('e7e5', 0));
+    expect(localReducer(s, { type: 'flag', now: 59_999 })).toBe(s);
+    const flagged = localReducer(s, { type: 'flag', now: 60_000 });
+    expect(flagged.timeout).toEqual({ result: '0-1', termination: 'timeout', winner: 'black' });
+    expect(flagged.clock).toMatchObject({ whiteMs: 0, running: null });
+    expect(localReducer(flagged, at('g1f3', 60_001))).toBe(flagged);
+
+    const late = localReducer(s, at('g1f3', 61_000));
+    expect(late.moves).toHaveLength(2);
+    expect(late.timeout?.termination).toBe('timeout');
+  });
+
+  it('T-C5 locally: flag against a side that cannot mate is a draw', () => {
+    const s = run(
+      { type: 'reset', timeControl: TC, startFen: '4k3/8/8/8/8/8/3n4/R3K3 w - - 0 1' },
+      at('a1a2', 0),
+      at('d2b3', 0),
+      { type: 'flag', now: 60_000 },
+    );
+    expect(s.timeout?.termination).toBe('timeout-vs-insufficient');
+  });
+
+  it('pause stops the clock and the board; resume continues from the same time', () => {
+    let s = timed(at('e2e4', 0), at('e7e5', 0));
+    s = localReducer(s, { type: 'pause', now: 10_000 });
+    expect(s).toMatchObject({ pausedFor: 'white', clock: { whiteMs: 50_000, running: null } });
+    expect(localReducer(s, at('g1f3', 11_000))).toBe(s);
+    expect(localReducer(s, { type: 'flag', now: 999_999 })).toBe(s);
+    s = localReducer(s, { type: 'resume', now: 500_000 });
+    s = localReducer(s, at('g1f3', 505_000));
+    expect(s.clock).toMatchObject({ whiteMs: 47_000, running: 'black' });
+  });
+
+  it('no undo/redo in timed games (A9); New game keeps the time control', () => {
+    const s = timed(at('e2e4', 0));
+    expect(localReducer(s, { type: 'undo' })).toBe(s);
+    const again = localReducer(s, { type: 'reset' });
+    expect(again).toMatchObject({ moves: [], timeControl: TC, clock: { whiteMs: 60_000 } });
+    expect(localReducer(again, { type: 'reset', timeControl: null }).clock).toBeNull();
+  });
+});
+
 describe('local persistence', () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -81,13 +146,8 @@ describe('local persistence', () => {
 
   it('round-trips moves and redo', () => {
     vi.stubGlobal('localStorage', memoryStorage());
-    saveLocalState({ moves: ['e2e4'], redo: ['e7e5'], viewPly: 0, startFen: null });
-    expect(loadLocalState()).toEqual({
-      moves: ['e2e4'],
-      redo: ['e7e5'],
-      viewPly: null,
-      startFen: null,
-    });
+    saveLocalState({ ...initialLocalState, moves: ['e2e4'], redo: ['e7e5'], viewPly: 0 });
+    expect(loadLocalState()).toEqual({ ...initialLocalState, moves: ['e2e4'], redo: ['e7e5'] });
   });
 
   it('S2-10: round-trips a handicap start position; old saves load as standard games', () => {
@@ -109,6 +169,27 @@ describe('local persistence', () => {
     expect(loadLocalState()).toEqual(initialLocalState);
     store.setItem('350chess:local-game', JSON.stringify({ moves: [], redo: [], startFen: 'junk' }));
     expect(loadLocalState()).toEqual(initialLocalState);
+  });
+
+  it('S4-06: a running clock comes back paused; a paused one round-trips', () => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    const tc = { initialMs: 60_000, incrementMs: 0 };
+    const at = (uci: string, now: number): LocalAction => ({ type: 'move', uci, now });
+    const s = run(
+      { type: 'reset', timeControl: tc },
+      at('e2e4', 0),
+      at('e7e5', 0),
+      at('g1f3', 4000),
+    );
+    saveLocalState(s);
+    expect(loadLocalState()).toMatchObject({
+      timeControl: tc,
+      pausedFor: 'black',
+      clock: { whiteMs: 56_000, blackMs: 60_000, running: null, turnStartedAt: null },
+    });
+    const paused = localReducer(s, { type: 'pause', now: 9000 });
+    saveLocalState(paused);
+    expect(loadLocalState()).toEqual(paused);
   });
 
   it('ignores corrupt or invalid data', () => {

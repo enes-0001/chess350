@@ -12,7 +12,7 @@ Last updated: 2026-11-09 (Checkpoint 1: offline local mode)
 
 ## 0. Quick start — see the app running (for humans and agents)
 
-**Current status:** Checkpoint 1 is done. **Local mode is fully playable and works offline.** Online play (invite codes) is the next milestone (sprint 3).
+**Current status:** Checkpoint 1 is done. **Local mode is fully playable and works offline.** **Online play works, untimed or with clocks** (create, join by code or link, server-validated moves, server-authoritative clocks with presets or custom time, resign, draw, abort, spectators, reconnect after reload, proposed handicap presets). Local mode has clocks too (pause/resume, paused after a reload). Next: abandon timer (S4-03), rate limits (S3-06), deployment (S1-05/S3-08).
 
 **Run it.** You need Node 24 and git.
 
@@ -28,7 +28,8 @@ Then open **http://localhost:3000** and click **Play locally**.
 
 - `npm start` runs the production server on :3000 and serves the built client too.
 - **For development with hot reload**, run `npm run dev` and open **http://localhost:5173** instead.
-- **If port 3000 is taken:** on Git Bash / macOS / Linux use `PORT=3100 npm start`; on PowerShell use `$env:PORT=3100; npm start`.
+- **If port 3000 is taken:** on Git Bash / macOS / Linux use `PORT=3100 ALLOWED_ORIGINS=http://localhost:3100 npm start`; on PowerShell use `$env:PORT=3100; $env:ALLOWED_ORIGINS='http://localhost:3100'; npm start`. Without `ALLOWED_ORIGINS` the server only accepts sockets from :3000 and :5173, so online games fail with "The server did not answer".
+- **E2E next to a running server:** `E2E_PORT=3123 npm run e2e`. Otherwise Playwright reuses whatever runs on :3000, which may be an old build.
 
 **What to try:**
 
@@ -51,7 +52,7 @@ npm run e2e
 
 - `npm run check` is lint + format + typecheck + unit/integration tests.
 - `npx playwright install chromium` is needed once only.
-- `npm run e2e` is 33 browser tests (local mode, offline, smoke).
+- `npm run e2e` is 61 browser tests (local mode, handicap, online, offline, smoke), on desktop and mobile.
 
 **Agents:** read §1–§5 and §11 before changing code. The plan with task IDs is [`docs/BACKLOG.md`](docs/BACKLOG.md).
 
@@ -308,7 +309,7 @@ Format: **ID — decision** (date, status). _Why._ Add new ones at the bottom. N
 - **ADR-012 — Clocks start after both first moves; 30 s first-move timeout aborts** (2026-11-09, proposed). _Matches lichess. Avoids losing on time because the opponent was slow to open the link._
 - **ADR-013 — Hand-written service worker instead of vite-plugin-pwa** (2026-11-09, accepted). _~30 lines plus a tiny Vite plugin that injects the exact build file list. No dependency to keep compatible with Vite 8. Every line is readable and testable (E2E offline test). Revisit if we need install prompts or a web manifest._
 - **ADR-014 — Local games persist in `localStorage`** (2026-11-09, accepted). _A refresh or crash must not lose a game on a phone. The data is per device, validated on load, and never sent anywhere. It is not "permanent game history" (F21 stays out of scope)._
-- **ADR-015 — Handicap ("odds") games as a start FEN, local mode first** (2026-11-16, **proposed — not in the SRS, needs client approval at Sync 1**). _A handicap is only a different start position, so `ChessGame` and the rules need no change: `core/rules/handicap.ts` builds the FEN (presets + custom removal, kings locked, castling rights fixed). Local only until the client agrees; online would add an optional start position to `room:create`/`RoomState`. If the client says no, drop branch `feat/handicap-local`._
+- **ADR-015 — Handicap ("odds") games as a start FEN, local mode first** (2026-11-16, **proposed — not in the SRS, needs client approval at Sync 1**). _A handicap is only a different start position, so `ChessGame` and the rules need no change: `core/rules/handicap.ts` builds the FEN (presets + custom removal, kings locked, castling rights fixed). Online added 2026-11-27: `room:create` takes the squares to empty (`removed`), never a FEN, and the server builds the position with `handicapStart`; `RoomState.startFen` carries it. If the client says no, revert the handicap commits._
 
 ---
 
