@@ -69,12 +69,12 @@ test('E6: review past moves with buttons and keys; board is read-only meanwhile'
 }) => {
   await clickMoves(page, 'e2e4 e7e5 g1f3');
   await page.getByRole('button', { name: 'First move' }).click();
-  await expect(page.getByText('Viewing move 0 of 3.')).toBeVisible();
+  await expect(page.getByText('Move 0 of 3')).toBeVisible();
   await clickMove(page, 'd2d4'); // ignored while reviewing
   await page.keyboard.press('ArrowRight');
-  await expect(page.getByText('Viewing move 1 of 3.')).toBeVisible();
-  await page.getByRole('button', { name: 'Back to the game' }).click();
-  await expect(page.getByText(/Viewing move/)).toBeHidden();
+  await expect(page.getByText('Move 1 of 3')).toBeVisible();
+  await page.getByRole('button', { name: 'Live' }).click();
+  await expect(page.getByText(/Move \d+ of \d+/)).toBeHidden();
   await expect(movesList(page)).not.toContainText('d4');
   await expect(status(page)).toHaveText('Black to move');
 });
