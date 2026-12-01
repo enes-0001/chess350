@@ -25,6 +25,7 @@ import type { Logger } from '../infra/logger';
 import type { Room } from '../rooms/room';
 import type { RoomManager } from '../rooms/roomManager';
 import { onCommand } from './handler';
+import { RateLimiter } from './rateLimiter';
 
 export interface SocketDeps {
   rooms: RoomManager;
@@ -40,6 +41,9 @@ const todo = (task: string) => fail('NOT_ALLOWED', `Not implemented yet (${task}
 
 export function registerSocketHandlers(io: Server, deps: SocketDeps): void {
   const { rooms, logger } = deps;
+
+  /** SDD §7.7: chat:send is 5 messages per 10 s per socket (S5-01). */
+  const chatLimit = new RateLimiter({ capacity: 5, refillPerSecond: 0.5 });
 
   const sendPresence = (room: Room) => io.to(room.code).emit(S2C.roomPresence, room.presence());
 
@@ -134,7 +138,23 @@ export function registerSocketHandlers(io: Server, deps: SocketDeps): void {
     });
 
     onCommand(socket, C2S.gameTakeback, gameTakebackSchema, logger, () => todo('S5-04'));
-    onCommand(socket, C2S.chatSend, chatSendSchema, logger, () => todo('S5-01'));
+
+    // S5-01 (F17): players and spectators may chat in any live status. The
+    // message goes to everyone on the dedicated event; history rides the join
+    // ack. Never log the text (SDD §7.8: no personal data).
+    onCommand(socket, C2S.chatSend, chatSendSchema, logger, ({ text }) => {
+      const r = currentRoom();
+      if ('error' in r) return r.error;
+      if (!chatLimit.take(socket.id)) {
+        logger.info({ code: r.room.code }, 'chat rate limited');
+        return fail('RATE_LIMITED', 'Slow down: at most 5 messages per 10 seconds.');
+      }
+      const role = r.room.colorOf(socket.id) ?? 'spectator';
+      const msg = r.room.chatSend(role, text);
+      io.to(r.room.code).emit(S2C.chatMessage, msg);
+      logger.info({ code: r.room.code, role }, 'chat sent');
+      return ok(undefined);
+    });
 
     socket.on('disconnect', (reason) => {
       logger.debug({ socket: socket.id, reason }, 'socket disconnected');

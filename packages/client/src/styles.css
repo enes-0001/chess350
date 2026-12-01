@@ -184,6 +184,10 @@ input {
   gap: 12px;
 }
 
+.game-side > * {
+  min-width: 0;
+}
+
 .status {
   margin: 0;
   font-size: 1.1rem;
@@ -402,4 +406,75 @@ button.link {
 
 .invite .row button {
   flex: 0 0 auto;
+}
+
+/* ---- chat (S5-01) ---- */
+.chat {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  background: var(--bg);
+}
+
+.chat-log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 180px;
+  overflow-y: auto;
+  display: grid;
+  gap: 6px;
+  font-size: 0.9rem;
+}
+
+.chat-message {
+  display: flex;
+}
+
+.chat-message.own {
+  justify-content: flex-end;
+}
+
+.chat-bubble {
+  max-width: 100%;
+  padding: 6px 12px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.chat-message.own .chat-bubble {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--accent-text);
+}
+
+.chat-sender {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  opacity: 0.75;
+  margin-bottom: 2px;
+}
+
+.chat-form {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.chat-form input {
+  letter-spacing: normal;
+  text-transform: none;
+  font-size: 0.9rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-form button {
+  flex: none;
 }

@@ -1,5 +1,6 @@
 // Room / RoomManager unit tests (SDD §16.2). Time is FakeTime: no real waiting.
 import {
+  CHAT_HISTORY,
   CLOCK_GRACE_MS,
   FINISHED_ROOM_TTL_MS,
   FIRST_MOVE_TIMEOUT_MS,
@@ -135,6 +136,25 @@ describe('Room / RoomManager', () => {
     expect(s.room.outcome).toEqual({ result: '1-0', termination: 'resign', winner: 'white' });
     expect(s.room.resign('white')).toMatchObject({ error: { code: 'GAME_OVER' } });
     expect(s.room.move('white', 'd2d4', 2)).toMatchObject({ error: { code: 'GAME_OVER' } });
+  });
+
+  it('T-P7 (unit): chatSend tags, orders and caps history; allowed after the game', () => {
+    const s = started();
+    const m1 = s.room.chatSend('white', 'gl hf');
+    expect(m1).toMatchObject({ id: 0, from: 'white', text: 'gl hf' });
+    expect(m1.at).toBe(s.time.now());
+    s.room.chatSend('spectator', '<b>ooh</b>');
+    expect(s.room.chat.map((m) => m.id)).toEqual([0, 1]);
+
+    for (let i = 0; i < CHAT_HISTORY + 5; i++) s.room.chatSend('black', `m${i}`);
+    expect(s.room.chat).toHaveLength(CHAT_HISTORY);
+    expect(s.room.chat[0]).toMatchObject({ id: 7, text: 'm5' });
+    expect(s.room.chat.at(-1)).toMatchObject({ id: CHAT_HISTORY + 6 });
+
+    play(s.room, 'e2e4 e7e5');
+    expect(s.room.resign('black').ok).toBe(true);
+    s.room.chatSend('white', 'gg');
+    expect(s.room.chat.at(-1)).toMatchObject({ from: 'white', text: 'gg' });
   });
 
   it('T-M7: draw offer / accept / decline; a move declines; one offer per own move', () => {

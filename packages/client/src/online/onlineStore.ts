@@ -1,6 +1,14 @@
 // Online game state (SDD §8.2). A pure reducer: the UI renders the latest server snapshot,
 // plus at most one optimistic move of our own until its ack arrives.
-import type { ErrorCode, Presence, Role, RoomClosedReason, RoomState, Uci } from '@chess350/core';
+import type {
+  ChatMessage,
+  ErrorCode,
+  Presence,
+  Role,
+  RoomClosedReason,
+  RoomState,
+  Uci,
+} from '@chess350/core';
 
 export type Connection = 'connecting' | 'connected' | 'reconnecting';
 
@@ -19,6 +27,8 @@ export interface OnlineState {
   tokenVolatile: boolean;
   /** performance.now() when `room` last arrived; clocks count down from here (SDD §8.4). */
   receivedAt: number;
+  /** Chat history: full list from the join ack, then live chat:message appends. */
+  chat: ChatMessage[];
 }
 
 export type OnlineAction =
@@ -31,7 +41,8 @@ export type OnlineAction =
   | { type: 'pending'; uci: Uci; ply: number }
   | { type: 'rejected'; message: string }
   | { type: 'settled' }
-  | { type: 'notice'; message: string | null };
+  | { type: 'notice'; message: string | null }
+  | { type: 'message'; message: ChatMessage };
 
 export const initialOnlineState: OnlineState = {
   connection: 'connecting',
@@ -43,7 +54,22 @@ export const initialOnlineState: OnlineState = {
   notice: null,
   tokenVolatile: false,
   receivedAt: 0,
+  chat: [],
 };
+
+/** Union of known messages and a new batch, ordered and capped (mirrors the server ring). */
+function mergeChat(known: ChatMessage[], incoming: ChatMessage[]): ChatMessage[] {
+  const ids = new Set(known.map((m) => m.id));
+  const merged = [...known];
+  for (const m of incoming) {
+    if (!ids.has(m.id)) {
+      ids.add(m.id);
+      merged.push(m);
+    }
+  }
+  merged.sort((a, b) => a.id - b.id);
+  return merged.slice(-100);
+}
 
 /** Drops the optimistic move once the server state has moved past it. */
 function withRoom(state: OnlineState, room: RoomState, receivedAt = 0): OnlineState {
@@ -64,6 +90,8 @@ export function onlineReducer(state: OnlineState, action: OnlineAction): OnlineS
         role: action.role,
         joinError: null,
         tokenVolatile: action.tokenVolatile ?? state.tokenVolatile,
+        // History from the ack, merged with anything already received live.
+        chat: mergeChat(state.chat, action.room.chat ?? []),
       };
     }
     case 'joinFailed':
@@ -74,6 +102,8 @@ export function onlineReducer(state: OnlineState, action: OnlineAction): OnlineS
       return withRoom(state, action.room, action.receivedAt);
     case 'presence':
       return state.room ? { ...state, room: { ...state.room, presence: action.presence } } : state;
+    case 'message':
+      return { ...state, chat: mergeChat(state.chat, [action.message]) };
     case 'closed':
       return { ...state, closed: action.reason, pending: null };
     case 'pending':

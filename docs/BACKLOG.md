@@ -84,20 +84,20 @@ online track early (S3-01, S3-04 against a fake store), and reviewing/criticisin
 **Goal:** extras if time allows, plus evidence that the NFRs are met. **Sync 2.**
 Order inside this sprint: verification (S5-05…S5-09) **before** extras.
 
-| ID    | Status | Task                                                                                                           | Req                 | Role | Tests            |
-| ----- | ------ | -------------------------------------------------------------------------------------------------------------- | ------------------- | ---- | ---------------- |
-| S5-01 | ☐      | Chat (players + spectators, rate-limited, text-only rendering)                                                 | F17                 | S+F  | T-P7             |
-| S5-02 | ☐      | Spectator UI (read-only board, flip, spectator count)                                                          | F18                 | F    | E7               |
-| S5-03 | ☐      | Bot ≥ 1500 Elo with Stockfish WASM in a Web Worker. **Only after ADR-010 is decided**                          | F15                 | C    | manual: 20 games |
-| S5-04 | ☐      | Online takeback request / accept                                                                               | F19                 | S+F  | unit             |
-| S5-05 | ☐      | Security pass: CSP header, `npm audit`, check tokens never logged, origin list for production                  | 5.2                 | Q    | review           |
-| S5-06 | ☐      | Load test `tools/loadtest`: 200 rooms × 2 clients. Report p50/p95/p99 and memory                               | 5.1, 5.3            | Q    | §16.4            |
-| S5-07 | ☐      | Lighthouse on the deployed app (< 3 s load)                                                                    | 5.1                 | Q    | report           |
-| S5-08 | ☐      | Cross-browser / device matrix: Chrome, Firefox, Safari (iOS), Edge, Android                                    | 2.3                 | Q    | checklist        |
-| S5-10 | ☐      | Optional private rooms (password / private key) — from 2026-11-11 meeting D3. **Needs client OK.**             | F5, 5.2 (new Could) | S+F  | unit + E2E       |
-| S5-11 | ☐      | Explicit spectator join (watch vs play link, no seat steal) — from 2026-11-11 meeting D2. **Needs client OK.** | F7, F18             | S+F  | T-M1 ext, E7 ext |
-| S5-12 | ☐      | Chat visual feedback (unread/toast/sound) — from 2026-11-11 meeting D9, after S5-01                            | F17                 | F    | manual           |
-| S5-09 | ☐      | **Sync 2 with Team 3:** demo + acceptance checklist from SDD §17. Meeting note                                 | —                   | all  | —                |
+| ID    | Status | Task                                                                                                                                                                                                                | Req                 | Role | Tests            |
+| ----- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | ---- | ---------------- |
+| S5-01 | ☑      | Chat (players + spectators, rate-limited, text-only rendering) — _done 2026-12-02: `Room.chatSend` + per-socket token bucket (5/10 s), `chat:message` broadcast, history in join ack, `ChatPanel` in online screen_ | F17                 | S+F  | T-P7             |
+| S5-02 | ☐      | Spectator UI (read-only board, flip, spectator count)                                                                                                                                                               | F18                 | F    | E7               |
+| S5-03 | ☐      | Bot ≥ 1500 Elo with Stockfish WASM in a Web Worker. **Only after ADR-010 is decided**                                                                                                                               | F15                 | C    | manual: 20 games |
+| S5-04 | ☐      | Online takeback request / accept                                                                                                                                                                                    | F19                 | S+F  | unit             |
+| S5-05 | ☐      | Security pass: CSP header, `npm audit`, check tokens never logged, origin list for production                                                                                                                       | 5.2                 | Q    | review           |
+| S5-06 | ☐      | Load test `tools/loadtest`: 200 rooms × 2 clients. Report p50/p95/p99 and memory                                                                                                                                    | 5.1, 5.3            | Q    | §16.4            |
+| S5-07 | ☐      | Lighthouse on the deployed app (< 3 s load)                                                                                                                                                                         | 5.1                 | Q    | report           |
+| S5-08 | ☐      | Cross-browser / device matrix: Chrome, Firefox, Safari (iOS), Edge, Android                                                                                                                                         | 2.3                 | Q    | checklist        |
+| S5-10 | ☐      | Optional private rooms (password / private key) — from 2026-11-11 meeting D3. **Needs client OK.**                                                                                                                  | F5, 5.2 (new Could) | S+F  | unit + E2E       |
+| S5-11 | ☐      | Explicit spectator join (watch vs play link, no seat steal) — from 2026-11-11 meeting D2. **Needs client OK.**                                                                                                      | F7, F18             | S+F  | T-M1 ext, E7 ext |
+| S5-12 | ☐      | Chat visual feedback (unread/toast/sound) — from 2026-11-11 meeting D9, after S5-01                                                                                                                                 | F17                 | F    | manual           |
+| S5-09 | ☐      | **Sync 2 with Team 3:** demo + acceptance checklist from SDD §17. Meeting note                                                                                                                                      | —                   | all  | —                |
 
 ## Wrap-up (Dec 14 – 18)
 

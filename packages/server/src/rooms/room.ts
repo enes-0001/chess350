@@ -7,6 +7,7 @@
 // S4-03 (abandon timer, still to do).
 
 import {
+  CHAT_HISTORY,
   CLOCK_GRACE_MS,
   ChessGame,
   FIRST_MOVE_TIMEOUT_MS,
@@ -69,6 +70,7 @@ export class Room {
   outcome: Outcome | null = null;
   endedAt: number | null = null;
   readonly chat: ChatMessage[] = [];
+  private chatSeq = 0;
   readonly timers: { firstMove?: TimerHandle; flag?: TimerHandle; abandon?: TimerHandle } = {};
   readonly createdAt: number;
   lastActivityAt: number;
@@ -277,6 +279,25 @@ export class Room {
     this.clearTimer('firstMove');
     this.clearTimer('flag');
     this.clearTimer('abandon');
+  }
+
+  /**
+   * Appends a chat message (S5-01, F17). Anyone in the room may send — players
+   * and spectators, in any status except deleted (the room object is gone
+   * then). Length/emptiness are enforced by the zod schema, not here; the
+   * text is stored verbatim and rendered as plain text by clients (T-P7).
+   * Chat travels on the dedicated chat:message event, not in versioned
+   * snapshots (like presence), so no version bump — but it does refresh
+   * lastActivityAt so a lively post-game chat is not swept as inactive.
+   */
+  chatSend(from: Role, text: string): ChatMessage {
+    const msg: ChatMessage = { id: this.chatSeq++, from, text, at: this.deps.time.now() };
+    this.chat.push(msg);
+    if (this.chat.length > CHAT_HISTORY) {
+      this.chat.splice(0, this.chat.length - CHAT_HISTORY);
+    }
+    this.lastActivityAt = this.deps.time.now();
+    return msg;
   }
 
   // ---------------------------------------------------------------- snapshot
