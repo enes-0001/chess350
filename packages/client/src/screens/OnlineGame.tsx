@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Board } from '../components/Board';
 import { CapturedPieces } from '../components/CapturedPieces';
+import { ChatPanel } from '../components/ChatPanel';
 import { GameClock } from '../components/GameClock';
 import { MoveList } from '../components/MoveList';
 import { pgnTimeControl, timeControlLabel } from '../lib/clockText';
@@ -295,6 +296,13 @@ function OnlineRoom({ code }: { code: string }) {
           sans={live.history.map((m) => m.san)}
           currentPly={shownPly}
           onSelect={(ply) => setViewPly(ply >= live.ply ? null : Math.max(0, ply))}
+        />
+
+        <ChatPanel
+          messages={state.chat}
+          ownRole={role}
+          disabled={state.connection !== 'connected'}
+          onSend={commands.chat}
         />
 
         {over && (

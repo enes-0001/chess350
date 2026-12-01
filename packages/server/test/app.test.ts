@@ -3,6 +3,7 @@ import {
   C2S,
   S2C,
   type Ack,
+  type ChatMessage,
   type RoomCreateResult,
   type RoomJoinResult,
   type RoomState,
@@ -223,5 +224,66 @@ describe('server smoke', () => {
   });
 
   it.todo('T-P5: rate limits trigger');
-  it.todo('T-P7: chat sanitisation');
+
+  it('T-P7: chat reaches players and spectators; markup stays inert text; floods are limited', async () => {
+    const { a, b, code } = await startGame();
+    const spectator = client(ALLOWED);
+    await connected(spectator);
+    const joinS = await emit<RoomJoinResult>(spectator, C2S.roomJoin, { code });
+    expect(joinS.ok && joinS.data.role).toBe('spectator');
+
+    const seen = new Map<Socket, ChatMessage[]>([
+      [a, []],
+      [b, []],
+      [spectator, []],
+    ]);
+    for (const [s, list] of seen) s.on(S2C.chatMessage, (m: ChatMessage) => list.push(m));
+
+    expect(await emit(a, C2S.chatSend, { text: 'gl hf' })).toMatchObject({ ok: true });
+    await waitFor(() => [...seen.values()].every((l) => l.length === 1));
+    for (const list of seen.values()) {
+      expect(list[0]).toMatchObject({ id: 0, from: 'white', text: 'gl hf' });
+      expect(typeof list[0]?.at).toBe('number');
+    }
+
+    // Markup is stored verbatim; clients render it as plain text (never HTML).
+    const evil = '<img src=x onerror=alert(1)>';
+    expect(await emit(spectator, C2S.chatSend, { text: evil })).toMatchObject({ ok: true });
+    await waitFor(() => [...seen.values()].every((l) => l.length === 2));
+    expect(seen.get(b)?.[1]).toMatchObject({ id: 1, from: 'spectator', text: evil });
+
+    // Empty and over-long messages are rejected by the schema.
+    expect(await emit(a, C2S.chatSend, { text: '   ' })).toMatchObject({
+      ok: false,
+      error: { code: 'BAD_REQUEST' },
+    });
+    expect(await emit(a, C2S.chatSend, { text: 'x'.repeat(201) })).toMatchObject({
+      ok: false,
+      error: { code: 'BAD_REQUEST' },
+    });
+
+    // Floods are rate-limited: 5 per 10 s per socket.
+    const flooder = client(ALLOWED);
+    await connected(flooder);
+    expect(await emit(flooder, C2S.roomJoin, { code })).toMatchObject({ ok: true });
+    for (let i = 0; i < 5; i++) {
+      expect(await emit(flooder, C2S.chatSend, { text: `m${i}` })).toMatchObject({ ok: true });
+    }
+    expect(await emit(flooder, C2S.chatSend, { text: 'too fast' })).toMatchObject({
+      ok: false,
+      error: { code: 'RATE_LIMITED' },
+    });
+
+    // A late joiner gets the history in the join ack.
+    const late = client(ALLOWED);
+    await connected(late);
+    const joinLate = await emit<RoomJoinResult>(late, C2S.roomJoin, { code });
+    expect(joinLate.ok && joinLate.data.state.chat?.length).toBeGreaterThan(0);
+    expect(joinLate.ok && joinLate.data.state.chat?.at(-1)?.text).toBe('m4');
+
+    // A socket that never joined is refused.
+    const stranger = client(ALLOWED);
+    await connected(stranger);
+    expect(await emit(stranger, C2S.chatSend, { text: 'hi' })).toMatchObject({ ok: false });
+  });
 });

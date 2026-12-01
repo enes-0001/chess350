@@ -75,4 +75,35 @@ describe('onlineReducer (SDD §8.2)', () => {
     });
     expect(s.room).toMatchObject({ v: 2, presence: { black: false, spectators: 2 } });
   });
+
+  it('chat: history comes with the join ack, live messages append, snapshots keep them', () => {
+    const history = [
+      { id: 0, from: 'white', text: 'gl hf', at: 1000 },
+      { id: 1, from: 'spectator', text: '<b>ooh</b>', at: 2000 },
+    ] as const;
+    let s = onlineReducer(initialOnlineState, {
+      type: 'joined',
+      role: 'white',
+      room: { ...room(1), chat: [...history] },
+    });
+    expect(s.chat).toEqual(history);
+
+    // Live message appends; a duplicate delivery does not double it.
+    const live = { id: 2, from: 'black', text: 'you too', at: 3000 } as const;
+    s = onlineReducer(s, { type: 'message', message: { ...live } });
+    s = onlineReducer(s, { type: 'message', message: { ...live } });
+    expect(s.chat.map((m) => m.id)).toEqual([0, 1, 2]);
+
+    // Snapshots carry no chat but must not wipe it.
+    s = onlineReducer(s, { type: 'state', room: room(2) });
+    expect(s.chat.map((m) => m.id)).toEqual([0, 1, 2]);
+
+    // Rejoin merges history with anything already received live.
+    s = onlineReducer(s, {
+      type: 'joined',
+      role: 'white',
+      room: { ...room(3), chat: [{ id: 0, from: 'white', text: 'gl hf', at: 1000 }] },
+    });
+    expect(s.chat.map((m) => m.id)).toEqual([0, 1, 2]);
+  });
 });

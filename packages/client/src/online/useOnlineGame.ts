@@ -4,6 +4,7 @@
 import {
   C2S,
   S2C,
+  type ChatMessage,
   type Presence,
   type RoomClosedReason,
   type RoomJoinResult,
@@ -21,6 +22,7 @@ export interface OnlineCommands {
   abort(): void;
   draw(action: 'offer' | 'accept' | 'decline'): void;
   cancel(): void;
+  chat(text: string): void;
 }
 
 export function useOnlineGame(code: string) {
@@ -62,6 +64,7 @@ export function useOnlineGame(code: string) {
       dispatch({ type: 'state', room, receivedAt: performance.now() }),
     );
     socket.on(S2C.roomPresence, (presence: Presence) => dispatch({ type: 'presence', presence }));
+    socket.on(S2C.chatMessage, (message: ChatMessage) => dispatch({ type: 'message', message }));
     socket.on(S2C.roomClosed, ({ reason }: { reason: RoomClosedReason }) =>
       dispatch({ type: 'closed', reason }),
     );
@@ -97,6 +100,7 @@ export function useOnlineGame(code: string) {
     abort: () => send(C2S.gameAbort, {}),
     draw: (action) => send(C2S.gameDraw, { action }),
     cancel: () => send(C2S.roomCancel, {}),
+    chat: (text) => send(C2S.chatSend, { text }),
   };
 
   return { state, commands };
