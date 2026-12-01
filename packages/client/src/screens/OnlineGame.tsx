@@ -152,6 +152,11 @@ function OnlineRoom({ code }: { code: string }) {
   return (
     <div className="game">
       <div className="game-board">
+        {seat === null && (
+          <p className="review-banner" data-testid="spectating">
+            👁 Spectating — the board is read-only, but you can chat below.
+          </p>
+        )}
         {playerRow(top)}
         <Board
           id={`online-${code}`}
@@ -255,14 +260,20 @@ function OnlineRoom({ code }: { code: string }) {
           </p>
         )}
 
-        {reviewing && (
-          <p className="review-banner">
-            Viewing move {shownPly} of {live.ply}.{' '}
-            <button type="button" className="link" onClick={() => setViewPly(null)}>
-              Back to the game
-            </button>
-          </p>
-        )}
+        {/* Always mounted (hidden while live) so entering review never shifts the panel. */}
+        <p
+          className="review-banner"
+          aria-hidden={!reviewing}
+          inert={!reviewing}
+          style={reviewing ? undefined : { visibility: 'hidden' }}
+        >
+          <span className="muted small">
+            Move {shownPly} of {live.ply}
+          </span>{' '}
+          <button type="button" className="live-pill" onClick={() => setViewPly(null)}>
+            <span className="live-dot" aria-hidden="true" /> Live
+          </button>
+        </p>
 
         <div className="controls">
           {active && seat && room.ply < 2 && (

@@ -97,6 +97,7 @@ test('E7: a spectator joins a full room and cannot move', async ({ browser, page
   const spectator = await (await browser.newContext()).newPage();
   await spectator.goto(`/g/${code}`);
   await expect(spectator.getByTestId('role')).toHaveText('You are watching this game.');
+  await expect(spectator.getByTestId('spectating')).toBeVisible();
   await clickMoves(spectator, 'e2e4');
   await expect(movesList(page).getByRole('button')).toHaveCount(0);
   await expect(page.getByTestId('presence')).toContainText('1 watching');

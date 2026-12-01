@@ -249,18 +249,24 @@ export function LocalGame() {
               </p>
             )}
 
-            {reviewing && (
-              <p className="review-banner">
-                Viewing move {shownPly} of {live.ply}.{' '}
-                <button
-                  type="button"
-                  className="link"
-                  onClick={() => dispatch({ type: 'view', ply: null })}
-                >
-                  Back to the game
-                </button>
-              </p>
-            )}
+            {/* Always mounted (hidden while live) so entering review never shifts the panel. */}
+            <p
+              className="review-banner"
+              aria-hidden={!reviewing}
+              inert={!reviewing}
+              style={reviewing ? undefined : { visibility: 'hidden' }}
+            >
+              <span className="muted small">
+                Move {shownPly} of {live.ply}
+              </span>{' '}
+              <button
+                type="button"
+                className="live-pill"
+                onClick={() => dispatch({ type: 'view', ply: null })}
+              >
+                <span className="live-dot" aria-hidden="true" /> Live
+              </button>
+            </p>
 
             <div className="controls">
               <button
