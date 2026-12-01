@@ -25,6 +25,8 @@ import { pgnTimeControl, timeControlLabel } from '../lib/clockText';
 import { downloadText } from '../lib/download';
 import { kingSquare, materialFromFen } from '../lib/fen';
 import { handicapText, statusText } from '../lib/gameText';
+import { MuteButton } from '../components/MuteButton';
+import { useGameSound } from '../lib/sounds';
 import {
   gameOf,
   loadLocalState,
@@ -82,6 +84,9 @@ export function LocalGame() {
     : materialFromFen(shown.fen, state.startFen ?? undefined);
   const lastRecord = shown.history.at(-1);
   const status = statusText(live.turn, live.inCheck(), outcome);
+
+  // S4-09: move/capture/check/end sounds. Live position, not the reviewed one.
+  useGameSound(live.ply, live.history.at(-1)?.san ?? null, live.inCheck(), outcome !== null);
 
   useEffect(() => saveLocalState(state), [state]);
 
@@ -294,6 +299,7 @@ export function LocalGame() {
               <button type="button" className="secondary" onClick={newGame}>
                 New game
               </button>
+              <MuteButton />
             </div>
 
             <label className="check">
