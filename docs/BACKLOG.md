@@ -66,35 +66,38 @@ online track early (S3-01, S3-04 against a fake store), and reviewing/criticisin
 
 **Goal:** all _Must_ and _Should_ requirements done.
 
-| ID    | Status | Task                                                                                                                    | Req      | Role | Tests             | Depends on   |
-| ----- | ------ | ----------------------------------------------------------------------------------------------------------------------- | -------- | ---- | ----------------- | ------------ |
-| S4-01 | ☑      | Pure clock functions (`remaining`, `startFor`, `onMove`, `flagged`, `stop`)                                             | F16      | C    | T-C1–6            | —            |
-| S4-02 | ☑      | Server clocks: start after ply 2, flag timer + grace, timeout-vs-insufficient, clock in snapshots                       | F16      | S    | T-C5, integration | S4-01, S3-02 |
-| S4-03 | ◐      | Presence (`room:presence`), reconnection via token, 60 s abandon timer, both-disconnected rule                          | F9, F10  | S    | T-M8, T-P4        | S3-01        |
-| S4-04 | ☑      | `sweep()`: 30 min after end, 24 h inactivity, tombstones → `ROOM_EXPIRED`                                               | F23, 5.3 | S    | T-M9              | S3-01        |
-| S4-05 | ◐      | `ChessGame.toPgn` + "Download PGN" button (online and local) — _local done in Checkpoint 1; online button pending_      | F24      | C    | PGN parse test    | S2-01        |
-| S4-06 | ☑      | Client clock display (interpolation from `receivedAt`, low-time style). Presets + custom in Create dialog. Local clocks | F16      | F    | unit, E3          | S4-02        |
-| S4-07 | ☐      | Review after game end + "review available until hh:mm"                                                                  | F22, F23 | F    | E1                | S2-06        |
-| S4-08 | ☐      | E2E E3 (reload), E4 (abandon, shortened grace via env), E5, E6                                                          | —        | Q    | E3–E6             | S4-03        |
-| S4-09 | ☐      | UX: sounds (move/capture/check/end, mute), tab title by state, clear end-of-game texts                                  | 4.1      | F    | manual            | S3-05        |
-| S4-10 | ☑      | Offline: service worker (ADR-013) — local mode works offline after first load                                           | 2.3      | F    | E6 offline        | S2-03        |
+| ID    | Status | Task                                                                                                                                                                                        | Req      | Role | Tests             | Depends on   |
+| ----- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ---- | ----------------- | ------------ |
+| S4-01 | ☑      | Pure clock functions (`remaining`, `startFor`, `onMove`, `flagged`, `stop`)                                                                                                                 | F16      | C    | T-C1–6            | —            |
+| S4-02 | ☑      | Server clocks: start after ply 2, flag timer + grace, timeout-vs-insufficient, clock in snapshots                                                                                           | F16      | S    | T-C5, integration | S4-01, S3-02 |
+| S4-03 | ◐      | Presence (`room:presence`), reconnection via token, 60 s abandon timer, both-disconnected rule                                                                                              | F9, F10  | S    | T-M8, T-P4        | S3-01        |
+| S4-04 | ☑      | `sweep()`: 30 min after end, 24 h inactivity, tombstones → `ROOM_EXPIRED`                                                                                                                   | F23, 5.3 | S    | T-M9              | S3-01        |
+| S4-05 | ☑      | `ChessGame.toPgn` + "Download PGN" button (online and local) — _done both: E1 covers online export_                                                                                         | F24      | C    | PGN parse test    | S2-01        |
+| S4-06 | ☑      | Client clock display (interpolation from `receivedAt`, low-time style). Presets + custom in Create dialog. Local clocks                                                                     | F16      | F    | unit, E3          | S4-02        |
+| S4-07 | ☐      | Review after game end + "review available until hh:mm"                                                                                                                                      | F22, F23 | F    | E1                | S2-06        |
+| S4-08 | ☐      | E2E E3 (reload), E4 (abandon, shortened grace via env), E5, E6                                                                                                                              | —        | Q    | E3–E6             | S4-03        |
+| S4-09 | ☑      | UX: sounds (move/capture/check/end, mute), tab title by state, clear end-of-game texts — _done 2026-12-01: `lib/sounds` (WebAudio, no assets) + `MuteButton`, wired into both game screens_ | 4.1      | F    | manual            | S3-05        |
+| S4-10 | ☑      | Offline: service worker (ADR-013) — local mode works offline after first load                                                                                                               | 2.3      | F    | E6 offline        | S2-03        |
 
 ## Sprint 5 — _Could_ features & verification (Dec 7 – 13)
 
 **Goal:** extras if time allows, plus evidence that the NFRs are met. **Sync 2.**
 Order inside this sprint: verification (S5-05…S5-09) **before** extras.
 
-| ID    | Status | Task                                                                                          | Req      | Role | Tests            |
-| ----- | ------ | --------------------------------------------------------------------------------------------- | -------- | ---- | ---------------- |
-| S5-01 | ☐      | Chat (players + spectators, rate-limited, text-only rendering)                                | F17      | S+F  | T-P7             |
-| S5-02 | ☐      | Spectator UI (read-only board, flip, spectator count)                                         | F18      | F    | E7               |
-| S5-03 | ☐      | Bot ≥ 1500 Elo with Stockfish WASM in a Web Worker. **Only after ADR-010 is decided**         | F15      | C    | manual: 20 games |
-| S5-04 | ☐      | Online takeback request / accept                                                              | F19      | S+F  | unit             |
-| S5-05 | ☐      | Security pass: CSP header, `npm audit`, check tokens never logged, origin list for production | 5.2      | Q    | review           |
-| S5-06 | ☐      | Load test `tools/loadtest`: 200 rooms × 2 clients. Report p50/p95/p99 and memory              | 5.1, 5.3 | Q    | §16.4            |
-| S5-07 | ☐      | Lighthouse on the deployed app (< 3 s load)                                                   | 5.1      | Q    | report           |
-| S5-08 | ☐      | Cross-browser / device matrix: Chrome, Firefox, Safari (iOS), Edge, Android                   | 2.3      | Q    | checklist        |
-| S5-09 | ☐      | **Sync 2 with Team 3:** demo + acceptance checklist from SDD §17. Meeting note                | —        | all  | —                |
+| ID    | Status | Task                                                                                                           | Req                 | Role | Tests            |
+| ----- | ------ | -------------------------------------------------------------------------------------------------------------- | ------------------- | ---- | ---------------- |
+| S5-01 | ☐      | Chat (players + spectators, rate-limited, text-only rendering)                                                 | F17                 | S+F  | T-P7             |
+| S5-02 | ☐      | Spectator UI (read-only board, flip, spectator count)                                                          | F18                 | F    | E7               |
+| S5-03 | ☐      | Bot ≥ 1500 Elo with Stockfish WASM in a Web Worker. **Only after ADR-010 is decided**                          | F15                 | C    | manual: 20 games |
+| S5-04 | ☐      | Online takeback request / accept                                                                               | F19                 | S+F  | unit             |
+| S5-05 | ☐      | Security pass: CSP header, `npm audit`, check tokens never logged, origin list for production                  | 5.2                 | Q    | review           |
+| S5-06 | ☐      | Load test `tools/loadtest`: 200 rooms × 2 clients. Report p50/p95/p99 and memory                               | 5.1, 5.3            | Q    | §16.4            |
+| S5-07 | ☐      | Lighthouse on the deployed app (< 3 s load)                                                                    | 5.1                 | Q    | report           |
+| S5-08 | ☐      | Cross-browser / device matrix: Chrome, Firefox, Safari (iOS), Edge, Android                                    | 2.3                 | Q    | checklist        |
+| S5-10 | ☐      | Optional private rooms (password / private key) — from 2026-11-11 meeting D3. **Needs client OK.**             | F5, 5.2 (new Could) | S+F  | unit + E2E       |
+| S5-11 | ☐      | Explicit spectator join (watch vs play link, no seat steal) — from 2026-11-11 meeting D2. **Needs client OK.** | F7, F18             | S+F  | T-M1 ext, E7 ext |
+| S5-12 | ☐      | Chat visual feedback (unread/toast/sound) — from 2026-11-11 meeting D9, after S5-01                            | F17                 | F    | manual           |
+| S5-09 | ☐      | **Sync 2 with Team 3:** demo + acceptance checklist from SDD §17. Meeting note                                 | —                   | all  | —                |
 
 ## Wrap-up (Dec 14 – 18)
 

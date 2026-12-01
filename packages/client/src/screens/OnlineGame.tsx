@@ -4,7 +4,7 @@
 // Clocks (S4-06): GameClock counts down from the last snapshot; the server decides flags.
 // Not yet here: abandon timer (S4-03), chat (S5-01), takebacks (S5-04).
 import { ChessGame, codeSchema, normalizeCode, pgnDate, type Color } from '@chess350/core';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Board } from '../components/Board';
 import { CapturedPieces } from '../components/CapturedPieces';
@@ -15,6 +15,8 @@ import { downloadText } from '../lib/download';
 import { kingSquare, materialFromFen } from '../lib/fen';
 import { handicapText, statusText } from '../lib/gameText';
 import { closedText, joinErrorText, presenceLabel, roleText } from '../lib/onlineText';
+import { MuteButton } from '../components/MuteButton';
+import { playSound, useGameSound } from '../lib/sounds';
 import { useOnlineGame } from '../online/useOnlineGame';
 
 export function OnlineGame() {
@@ -71,6 +73,23 @@ function OnlineRoom({ code }: { code: string }) {
     document.title = `${status} · 350 Chess`;
   }, [status]);
 
+  // S4-09: move/capture/check/end sounds on the live position, plus a notify
+  // ping when the opponent offers a draw. (Before the early returns: hooks
+  // must run unconditionally, so this uses `role`, not `seat`/`opponent`.)
+  const over = room !== null && (room.status === 'finished' || room.status === 'aborted');
+  useGameSound(live.ply, live.history.at(-1)?.san ?? null, live.inCheck(), over);
+  const drawOffered =
+    room?.status === 'active' &&
+    room.drawOfferBy !== null &&
+    role !== null &&
+    role !== 'spectator' &&
+    room.drawOfferBy !== role;
+  const prevOffered = useRef(false);
+  useEffect(() => {
+    if (drawOffered && !prevOffered.current) playSound('notify');
+    prevOffered.current = drawOffered;
+  }, [drawOffered]);
+
   if (state.joinError) return <Message title="Cannot join" text={joinErrorText(state.joinError)} />;
   if (state.closed) return <Message title="Game closed" text={closedText(state.closed)} />;
   if (!room || !role) {
@@ -92,7 +111,6 @@ function OnlineRoom({ code }: { code: string }) {
     : baseOrientation;
   const top: Color = orientation === 'white' ? 'black' : 'white';
   const active = room.status === 'active';
-  const over = room.status === 'finished' || room.status === 'aborted';
   const reviewing = viewPly !== null;
   const myTurn =
     active && seat !== null && live.turn === seat && pending === null && !live.outcomeByRules();
@@ -270,6 +288,7 @@ function OnlineRoom({ code }: { code: string }) {
           <button type="button" className="secondary" onClick={() => setFlipped(!flipped)}>
             ⇅ Flip
           </button>
+          <MuteButton />
         </div>
 
         <MoveList
