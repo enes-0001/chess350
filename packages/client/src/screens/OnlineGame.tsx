@@ -5,7 +5,7 @@
 // Not yet here: abandon timer (S4-03), chat (S5-01), takebacks (S5-04).
 import { ChessGame, codeSchema, normalizeCode, pgnDate, type Color } from '@chess350/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { Board } from '../components/Board';
 import { CapturedPieces } from '../components/CapturedPieces';
 import { ChatPanel } from '../components/ChatPanel';
@@ -22,6 +22,7 @@ import { useOnlineGame } from '../online/useOnlineGame';
 
 export function OnlineGame() {
   const { code = '' } = useParams();
+  const navigate = useNavigate();
   const normalized = normalizeCode(code);
   const valid = codeSchema.safeParse(normalized).success;
 
@@ -30,7 +31,9 @@ export function OnlineGame() {
       <div className="card">
         <h1>Invalid code</h1>
         <p role="alert">“{code}” is not a valid game code.</p>
-        <Link to="/">Back home</Link>
+        <button type="button" onClick={() => void navigate('/')}>
+          Back home
+        </button>
       </div>
     );
   }
@@ -38,11 +41,14 @@ export function OnlineGame() {
 }
 
 function Message({ title, text }: { title: string; text: string }) {
+  const navigate = useNavigate();
   return (
     <div className="card">
       <h1>{title}</h1>
       <p role="alert">{text}</p>
-      <Link to="/">Back home</Link>
+      <button type="button" onClick={() => void navigate('/')}>
+        Back home
+      </button>
     </div>
   );
 }
@@ -154,7 +160,7 @@ function OnlineRoom({ code }: { code: string }) {
       <div className="game-board">
         {seat === null && (
           <p className="review-banner" data-testid="spectating">
-            👁 Spectating — the board is read-only, but you can chat below.
+            ◉ Spectating — the board is read-only, but you can chat below.
           </p>
         )}
         {playerRow(top)}
@@ -297,8 +303,14 @@ function OnlineRoom({ code }: { code: string }) {
               Offer draw
             </button>
           )}
-          <button type="button" className="secondary" onClick={() => setFlipped(!flipped)}>
-            ⇅ Flip
+          <button
+            type="button"
+            className="secondary icon-btn"
+            aria-label="Flip board"
+            title="Flip board"
+            onClick={() => setFlipped(!flipped)}
+          >
+            <span aria-hidden="true">⇄</span>
           </button>
           <MuteButton />
         </div>
@@ -317,17 +329,9 @@ function OnlineRoom({ code }: { code: string }) {
         />
 
         {over && (
-          <>
-            <button
-              type="button"
-              className="secondary"
-              onClick={exportPgn}
-              disabled={live.ply === 0}
-            >
-              ⤓ Download PGN
-            </button>
-            <Link to="/">New game</Link>
-          </>
+          <button type="button" className="secondary" onClick={exportPgn} disabled={live.ply === 0}>
+            ↓ Download PGN
+          </button>
         )}
       </aside>
     </div>

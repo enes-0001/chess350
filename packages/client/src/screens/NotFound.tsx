@@ -1,10 +1,13 @@
-import { Link } from 'react-router';
+import { useNavigate } from 'react-router';
 
 export function NotFound() {
+  const navigate = useNavigate();
   return (
     <div className="card">
       <h1>Page not found</h1>
-      <Link to="/">Back home</Link>
+      <button type="button" onClick={() => void navigate('/')}>
+        Back home
+      </button>
     </div>
   );
 }

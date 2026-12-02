@@ -1,4 +1,8 @@
 // Move list with ⏮ ◀ ▶ ⏭ navigation (F22, SDD §14). Works during the game and after it.
+// The list lives in a fixed-size framed box: new moves auto-scroll into view
+// while live; while reviewing, the move being viewed scrolls into view.
+import { useEffect, useRef } from 'react';
+
 export interface MoveListProps {
   sans: readonly string[];
   /** Ply currently shown on the board (0 = start position). */
@@ -8,6 +12,21 @@ export interface MoveListProps {
 
 export function MoveList({ sans, currentPly, onSelect }: MoveListProps) {
   const last = sans.length;
+  const listRef = useRef<HTMLOListElement>(null);
+  const reviewing = currentPly !== last;
+
+  // Stick to the bottom as moves come in while live; while reviewing, keep
+  // the viewed move visible instead of yanking the list around.
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    if (!reviewing) {
+      list.scrollTop = list.scrollHeight;
+    } else {
+      list.querySelector('[aria-current="step"]')?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [sans.length, currentPly, reviewing, last]);
+
   const rows: { n: number; white?: string; black?: string }[] = [];
   sans.forEach((san, i) => {
     if (i % 2 === 0) rows.push({ n: i / 2 + 1, white: san });
@@ -67,7 +86,7 @@ export function MoveList({ sans, currentPly, onSelect }: MoveListProps) {
       {rows.length === 0 ? (
         <p className="muted small">No moves yet.</p>
       ) : (
-        <ol className="moves" aria-label="Moves">
+        <ol ref={listRef} className="moves" aria-label="Moves">
           {rows.map((r) => (
             <li key={r.n}>
               <span className="num">{r.n}.</span>

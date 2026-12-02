@@ -275,23 +275,26 @@ export function LocalGame() {
                 disabled={timed || state.moves.length === 0}
                 title={timed ? 'Undo is only available in untimed games' : undefined}
               >
-                ↶ Undo
+                ← Undo
               </button>
               <button
                 type="button"
                 onClick={() => dispatch({ type: 'redo' })}
                 disabled={timed || state.redo.length === 0}
               >
-                ↷ Redo
+                Redo →
               </button>
               <button
                 type="button"
+                className="icon-btn"
+                aria-label="Flip board"
+                title="Flip board"
                 onClick={() =>
                   setManualOrientation(manualOrientation === 'white' ? 'black' : 'white')
                 }
                 disabled={autoFlip}
               >
-                ⇅ Flip
+                <span aria-hidden="true">⇄</span>
               </button>
               {running && !outcome && (
                 <button
@@ -329,7 +332,7 @@ export function LocalGame() {
               onClick={exportPgn}
               disabled={live.ply === 0}
             >
-              ⤓ Download PGN
+              ↓ Download PGN
             </button>
             <button type="button" className="secondary" onClick={() => setSetup(initialSetup)}>
               ♟ Handicap / clock…
