@@ -23,11 +23,21 @@ function senderLabel(from: Role, ownRole: Role | null): string {
 export function ChatPanel({ messages, ownRole, disabled, onSend }: ChatPanelProps) {
   const [draft, setDraft] = useState('');
   const logRef = useRef<HTMLOListElement>(null);
+  const prevLength = useRef(0);
+  const prevHeight = useRef(0);
 
-  // Keep the latest message in view.
+  // Stick to the bottom for new arrivals — unless the user has scrolled up to
+  // read history, in which case leave them alone. A fresh (re)join always
+  // starts at the latest message. Comparing against the *previous* height
+  // keeps rapid bursts stuck instead of stranding them mid-list.
   useEffect(() => {
     const log = logRef.current;
-    if (log) log.scrollTop = log.scrollHeight;
+    const wasEmpty = prevLength.current === 0;
+    prevLength.current = messages.length;
+    if (!log || messages.length === 0) return;
+    const wasAtBottom = prevHeight.current - log.scrollTop - log.clientHeight < 48;
+    prevHeight.current = log.scrollHeight;
+    if (wasEmpty || wasAtBottom) log.scrollTop = log.scrollHeight;
   }, [messages.length]);
 
   const submit = (e: FormEvent) => {

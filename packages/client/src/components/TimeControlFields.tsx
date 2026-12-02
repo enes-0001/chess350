@@ -37,9 +37,14 @@ export function timeControlOf(s: ClockSetup): TimeControl | null {
 }
 
 const CHOICES = [
-  { id: 'untimed', label: 'Untimed' },
-  ...TIME_PRESETS.map((p) => ({ id: p.id, label: `${p.label} (${p.category})` })),
-  { id: 'custom', label: 'Custom' },
+  { id: 'untimed', big: '–', sub: 'Untimed', label: 'Untimed' },
+  ...TIME_PRESETS.map((p) => ({
+    id: p.id,
+    big: p.label,
+    sub: p.category,
+    label: `${p.label} (${p.category})`,
+  })),
+  { id: 'custom', big: '+', sub: 'Custom', label: 'Custom' },
 ];
 
 export function TimeControlFields({
@@ -52,18 +57,34 @@ export function TimeControlFields({
   return (
     <fieldset>
       <legend>Clock</legend>
-      {CHOICES.map((c) => (
-        <label key={c.id} className="check">
-          <input
-            type="radio"
-            name="clock"
-            value={c.id}
-            checked={value.choice === c.id}
-            onChange={() => onChange({ ...value, choice: c.id })}
-          />
-          {c.label}
-        </label>
-      ))}
+      <div className="segmented" role="radiogroup" aria-label="Clock">
+        {CHOICES.map((c) => (
+          <label
+            key={c.id}
+            className={
+              'segment' +
+              (c.id === 'custom' ? ' span-all' : '') +
+              (value.choice === c.id ? ' selected' : '')
+            }
+          >
+            <input
+              type="radio"
+              name="clock"
+              value={c.id}
+              aria-label={c.label}
+              className="visually-hidden"
+              checked={value.choice === c.id}
+              onChange={() => onChange({ ...value, choice: c.id })}
+            />
+            <span className="segment-main" aria-hidden="true">
+              {c.big}
+            </span>
+            <span className="segment-sub" aria-hidden="true">
+              {c.sub}
+            </span>
+          </label>
+        ))}
+      </div>
       {value.choice === 'custom' && (
         <div className="row">
           <label>

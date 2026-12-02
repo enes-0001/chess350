@@ -46,7 +46,7 @@ test('S2-10: rook odds for black removes a8; the PGN records the start position'
     page.waitForEvent('download'),
     (async () => {
       await clickMove(page, 'e2e4');
-      await page.getByRole('button', { name: '⤓ Download PGN' }).click();
+      await page.getByRole('button', { name: '↓ Download PGN' }).click();
     })(),
   ]);
   const pgn = await readFile((await download.path())!, 'utf8');

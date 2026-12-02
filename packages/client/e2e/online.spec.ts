@@ -111,7 +111,7 @@ test('S2-10: online queen-odds game — both players see the position; the missi
   await page.goto('/');
   await page.getByRole('button', { name: 'Create online game' }).click();
   await page.getByLabel('White', { exact: true }).check();
-  await page.getByRole('combobox', { name: 'Handicap' }).selectOption('queen');
+  await page.getByLabel('Queen odds').check();
   await page.getByRole('button', { name: 'Create game' }).click();
   await expect(page).toHaveURL(/\/g\/[A-Z2-9]{6}$/);
   const code = (await page.getByTestId('invite-code').textContent())!.trim();
