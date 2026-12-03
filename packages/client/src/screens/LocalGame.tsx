@@ -8,6 +8,7 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Board } from '../components/Board';
 import { CapturedPieces } from '../components/CapturedPieces';
 import { GameClock } from '../components/GameClock';
+import { GameOverModal } from '../components/GameOverModal';
 import {
   HandicapSetup,
   initialSetup,
@@ -75,6 +76,11 @@ export function LocalGame() {
   const previewFen = setup ? setupFen(setup) : null;
   const previewOutcome = previewFen ? ChessGame.fromFen(previewFen).outcomeByRules() : null;
   const outcome = outcomeOf(state, live);
+  // Game-over popup (client-requested extra): shown once per finished game.
+  const [resultDismissed, setResultDismissed] = useState(false);
+  useEffect(() => {
+    if (!outcome) setResultDismissed(false);
+  }, [outcome]);
   const timed = state.timeControl !== null;
   const paused = state.pausedFor !== null;
   const reviewing = state.viewPly !== null;
@@ -351,6 +357,23 @@ export function LocalGame() {
           </>
         )}
       </aside>
+
+      {outcome && !resultDismissed && (
+        <GameOverModal
+          outcome={outcome}
+          turn={live.turn}
+          inCheck={live.inCheck()}
+          onRematch={() => {
+            dispatch({
+              type: 'reset',
+              startFen: state.startFen,
+              timeControl: state.timeControl,
+            });
+            setResultDismissed(false);
+          }}
+          onClose={() => setResultDismissed(true)}
+        />
+      )}
     </div>
   );
 }

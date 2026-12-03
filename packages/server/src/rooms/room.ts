@@ -63,10 +63,11 @@ export class Room {
   status: RoomStatus = 'waiting';
   readonly seats: { white: Seat | null; black: Seat | null } = { white: null, black: null };
   readonly spectators = new Set<string>();
-  readonly game: ChessGame;
+  game: ChessGame;
   clock: ClockState | null = null;
   drawOfferBy: Color | null = null;
   takebackOfferBy: Color | null = null;
+  rematchOfferBy: Color | null = null;
   outcome: Outcome | null = null;
   endedAt: number | null = null;
   readonly chat: ChatMessage[] = [];
@@ -267,6 +268,59 @@ export class Room {
     return ok(undefined);
   }
 
+  /**
+   * Rematch offer / accept / decline (client-requested extra, Dec 2026).
+   * Only after the game is over. Accepting starts a fresh game in the same
+   * room (same seats and colours). Declining clears the offer — by either
+   * player, so the offerer can also withdraw it.
+   */
+  rematch(seat: Color, action: 'offer' | 'accept' | 'decline'): Ack {
+    if (this.status !== 'finished' && this.status !== 'aborted') {
+      return fail('NOT_ALLOWED', 'Finish the game first.');
+    }
+    if (action === 'offer') {
+      this.rematchOfferBy = seat;
+      this.changed();
+      return ok(undefined);
+    }
+    if (this.rematchOfferBy === null) {
+      return fail('NOT_ALLOWED', 'There is no rematch offer to answer.');
+    }
+    if (action === 'accept' && this.rematchOfferBy === seat) {
+      return fail('NOT_ALLOWED', 'Your opponent must accept the rematch.');
+    }
+    if (action === 'accept') {
+      this.rematchOfferBy = null;
+      this.resetForRematch();
+      return ok(undefined);
+    }
+    this.rematchOfferBy = null;
+    this.changed();
+    return ok(undefined);
+  }
+
+  /**
+   * Starts a fresh game in the same room: new rules position (same handicap
+   * start, if any), fresh clocks, cleared offers, result and timers, and a
+   * new 30 s first-move window for white. Seats and colours stay put, so both
+   * clients stay in sync through the normal versioned snapshots.
+   */
+  private resetForRematch(): void {
+    this.game = this.startFen ? ChessGame.fromFen(this.startFen) : new ChessGame();
+    this.clock = this.timeControl ? createClock(this.timeControl) : null;
+    this.status = 'active';
+    this.outcome = null;
+    this.endedAt = null;
+    this.drawOfferBy = null;
+    this.takebackOfferBy = null;
+    this.drawOfferedSinceMove.white = false;
+    this.drawOfferedSinceMove.black = false;
+    this.clearTimer('flag');
+    this.clearTimer('abandon');
+    this.armFirstMoveTimer();
+    this.lastActivityAt = this.deps.time.now();
+    this.changed();
+  }
   /** Only the creator, only while waiting for an opponent. The caller deletes the room. */
   canCancel(seat: Color | null): Ack {
     if (this.status !== 'waiting') return fail('NOT_ALLOWED', 'The game has already started.');
@@ -322,6 +376,7 @@ export class Room {
       seatsTaken: { white: this.seats.white !== null, black: this.seats.black !== null },
       drawOfferBy: this.drawOfferBy,
       takebackOfferBy: this.takebackOfferBy,
+      rematchOfferBy: this.rematchOfferBy,
       outcome: this.outcome,
       endedAt: this.endedAt,
     };

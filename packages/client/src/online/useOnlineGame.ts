@@ -21,6 +21,7 @@ export interface OnlineCommands {
   resign(): void;
   abort(): void;
   draw(action: 'offer' | 'accept' | 'decline'): void;
+  rematch(action: 'offer' | 'accept' | 'decline'): void;
   cancel(): void;
   chat(text: string): void;
 }
@@ -99,6 +100,7 @@ export function useOnlineGame(code: string) {
     resign: () => send(C2S.gameResign, {}),
     abort: () => send(C2S.gameAbort, {}),
     draw: (action) => send(C2S.gameDraw, { action }),
+    rematch: (action) => send(C2S.gameRematch, { action }),
     cancel: () => send(C2S.roomCancel, {}),
     chat: (text) => send(C2S.chatSend, { text }),
   };

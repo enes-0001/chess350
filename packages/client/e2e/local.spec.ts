@@ -14,6 +14,8 @@ test("E6: scholar's mate by clicks ends the game with a clear message", async ({
   await expect(status(page)).toHaveText('Checkmate — White wins');
   await expect(movesList(page)).toContainText('Qxf7#');
   await expect(page).toHaveTitle(/Game over/);
+  // Dismiss the game-over popup; the board behind stays read-only.
+  await page.getByRole('button', { name: 'Close result' }).click();
   // No more moves after mate.
   await clickMove(page, 'a7a6');
   await expect(movesList(page)).not.toContainText('a6');
@@ -99,6 +101,7 @@ test('E6: the game survives a reload', async ({ page }) => {
 
 test('E6 / F24: download the game as PGN', async ({ page }) => {
   await clickMoves(page, SCHOLARS_MATE);
+  await page.getByRole('button', { name: 'Close result' }).click();
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('button', { name: /Download PGN/ }).click(),

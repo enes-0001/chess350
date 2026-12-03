@@ -286,4 +286,40 @@ describe('server smoke', () => {
     await connected(stranger);
     expect(await emit(stranger, C2S.chatSend, { text: 'hi' })).toMatchObject({ ok: false });
   });
+
+  it('rematch: offer is broadcast, accept restarts the game in the same room', async () => {
+    const { a, b } = await startGame();
+    const seenA: RoomState[] = [];
+    const seenB: RoomState[] = [];
+    a.on(S2C.roomState, (st: RoomState) => seenA.push(st));
+    b.on(S2C.roomState, (st: RoomState) => seenB.push(st));
+
+    // Mid-game offers are refused; resign first.
+    expect(await emit(a, C2S.gameRematch, { action: 'offer' })).toMatchObject({
+      ok: false,
+      error: { code: 'NOT_ALLOWED' },
+    });
+    await emit(a, C2S.gameMove, { uci: 'e2e4', ply: 0 });
+    await emit(b, C2S.gameMove, { uci: 'e7e5', ply: 1 });
+    expect(await emit(a, C2S.gameResign, {})).toMatchObject({ ok: true });
+
+    expect(await emit(a, C2S.gameRematch, { action: 'offer' })).toMatchObject({ ok: true });
+    await waitFor(() => seenB.some((s) => s.rematchOfferBy === 'white'));
+    // The offerer cannot accept their own offer.
+    expect(await emit(a, C2S.gameRematch, { action: 'accept' })).toMatchObject({ ok: false });
+
+    expect(await emit(b, C2S.gameRematch, { action: 'accept' })).toMatchObject({ ok: true });
+    await waitFor(() => {
+      const last = seenA.at(-1);
+      return last !== undefined && last.status === 'active' && last.ply === 0;
+    });
+    const fresh = seenA.at(-1)!;
+    expect(fresh.outcome).toBeNull();
+    expect(fresh.rematchOfferBy).toBeNull();
+    expect(fresh.seatsTaken).toEqual({ white: true, black: true });
+
+    // Moves work again in the new game.
+    expect(await emit(a, C2S.gameMove, { uci: 'd2d4', ply: 0 })).toMatchObject({ ok: true });
+    await waitFor(() => seenA.at(-1)?.ply === 1);
+  });
 });

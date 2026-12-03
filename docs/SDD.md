@@ -414,7 +414,8 @@ interface Room {
   game: ChessGame;
   clock: ClockState | null;
   drawOfferBy: Color | null;
-  takebackOfferBy: Color | null; // F19 (Could)
+  takebackOfferBy: Color | null;
+  rematchOfferBy: Color | null; // client-requested extra (Dec 2026)
   outcome: Outcome | null;
   endedAt: number | null;
   chat: ChatMessage[]; // ring buffer, CHAT_HISTORY
@@ -602,16 +603,17 @@ stateDiagram-v2
 
 **Who may do what:**
 
-| Command                    | Allowed when                                                        | Who                                     |
-| -------------------------- | ------------------------------------------------------------------- | --------------------------------------- |
-| `game:move`                | `active`, own turn, `ply` matches                                   | seated player                           |
-| `game:abort`               | `active` and `ply < 2`                                              | either seated player                    |
-| `game:resign`              | `active` and `ply ≥ 2`                                              | seated player                           |
-| `game:draw offer`          | `active`, no pending offer, not already offered since own last move | seated player                           |
-| `game:draw accept/decline` | pending offer by the opponent                                       | the other seated player                 |
-| `game:takeback` (Could)    | `active`, the requester has moved at least once                     | seated player; the opponent must accept |
-| `chat:send` (Could)        | any status except deleted                                           | players and spectators                  |
-| `room:cancel`              | `waiting`                                                           | creator                                 |
+| Command                                     | Allowed when                                                        | Who                                     |
+| ------------------------------------------- | ------------------------------------------------------------------- | --------------------------------------- |
+| `game:move`                                 | `active`, own turn, `ply` matches                                   | seated player                           |
+| `game:abort`                                | `active` and `ply < 2`                                              | either seated player                    |
+| `game:resign`                               | `active` and `ply ≥ 2`                                              | seated player                           |
+| `game:draw offer`                           | `active`, no pending offer, not already offered since own last move | seated player                           |
+| `game:draw accept/decline`                  | pending offer by the opponent                                       | the other seated player                 |
+| `game:takeback` (Could)                     | `active`, the requester has moved at least once                     | seated player; the opponent must accept |
+| `game:rematch` (client-requested, Dec 2026) | `finished`/`aborted`; offer anytime, accept/decline while pending   | seated player                           |
+| `chat:send` (Could)                         | any status except deleted                                           | players and spectators                  |
+| `room:cancel`                               | `waiting`                                                           | creator                                 |
 
 A move by the player who received a draw offer implicitly declines it (A11).
 
@@ -637,17 +639,18 @@ A move by the player who received a draw offer implicitly declines it (A11).
 
 ### 11.3 Client → server events
 
-| Event                   | Payload (zod)                                                                                                                        | Ack `data`                                                                  | Errors                                                                    |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `room:create`           | `{ color: 'white'\|'black'\|'random', timeControl: {initialMs, incrementMs} \| null, removed?: string[] }` (handicap squares, S2-10) | `{ code, token, color }`                                                    | `BAD_REQUEST`, `RATE_LIMITED`                                             |
-| `room:join`             | `{ code: string(6), token?: string }`                                                                                                | `{ role: 'white'\|'black'\|'spectator', token?: string, state: RoomState }` | `ROOM_NOT_FOUND`, `ROOM_EXPIRED`, `ROOM_FULL`, `RATE_LIMITED`             |
-| `room:cancel`           | `{}`                                                                                                                                 | —                                                                           | `NOT_ALLOWED`                                                             |
-| `game:move`             | `{ uci: string, ply: number }`                                                                                                       | —                                                                           | `NOT_A_PLAYER`, `NOT_YOUR_TURN`, `STALE_PLY`, `ILLEGAL_MOVE`, `GAME_OVER` |
-| `game:resign`           | `{}`                                                                                                                                 | —                                                                           | `NOT_A_PLAYER`, `GAME_OVER`, `NOT_ALLOWED`                                |
-| `game:abort`            | `{}`                                                                                                                                 | —                                                                           | `NOT_ALLOWED`, `GAME_OVER`                                                |
-| `game:draw`             | `{ action: 'offer'\|'accept'\|'decline' }`                                                                                           | —                                                                           | `NOT_ALLOWED`, `GAME_OVER`                                                |
-| `game:takeback` (Could) | `{ action: 'request'\|'accept'\|'decline' }`                                                                                         | —                                                                           | `NOT_ALLOWED`                                                             |
-| `chat:send` (Could)     | `{ text: string(1..200) }`                                                                                                           | —                                                                           | `RATE_LIMITED`, `BAD_REQUEST`                                             |
+| Event                                       | Payload (zod)                                                                                                                        | Ack `data`                                                                  | Errors                                                                    |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `room:create`                               | `{ color: 'white'\|'black'\|'random', timeControl: {initialMs, incrementMs} \| null, removed?: string[] }` (handicap squares, S2-10) | `{ code, token, color }`                                                    | `BAD_REQUEST`, `RATE_LIMITED`                                             |
+| `room:join`                                 | `{ code: string(6), token?: string }`                                                                                                | `{ role: 'white'\|'black'\|'spectator', token?: string, state: RoomState }` | `ROOM_NOT_FOUND`, `ROOM_EXPIRED`, `ROOM_FULL`, `RATE_LIMITED`             |
+| `room:cancel`                               | `{}`                                                                                                                                 | —                                                                           | `NOT_ALLOWED`                                                             |
+| `game:move`                                 | `{ uci: string, ply: number }`                                                                                                       | —                                                                           | `NOT_A_PLAYER`, `NOT_YOUR_TURN`, `STALE_PLY`, `ILLEGAL_MOVE`, `GAME_OVER` |
+| `game:resign`                               | `{}`                                                                                                                                 | —                                                                           | `NOT_A_PLAYER`, `GAME_OVER`, `NOT_ALLOWED`                                |
+| `game:abort`                                | `{}`                                                                                                                                 | —                                                                           | `NOT_ALLOWED`, `GAME_OVER`                                                |
+| `game:draw`                                 | `{ action: 'offer'\|'accept'\|'decline' }`                                                                                           | —                                                                           | `NOT_ALLOWED`, `GAME_OVER`                                                |
+| `game:takeback` (Could)                     | `{ action: 'request'\|'accept'\|'decline' }`                                                                                         | —                                                                           | `NOT_ALLOWED`                                                             |
+| `game:rematch` (client-requested, Dec 2026) | `{ action: 'offer'\|'accept'\|'decline' }`                                                                                           | —                                                                           | `NOT_ALLOWED`                                                             |
+| `chat:send` (Could)                         | `{ text: string(1..200) }`                                                                                                           | —                                                                           | `RATE_LIMITED`, `BAD_REQUEST`                                             |
 
 The socket's room and role come from its earlier `room:join`. Commands do not repeat `code` or `token`.
 
@@ -956,6 +959,7 @@ sequenceDiagram
 | E5  | Draw offer accepted. Resign.                                                                                                                |
 | E6  | Local mode: play, undo, redo, flip; works with the network disabled after load.                                                             |
 | E7  | Spectator joins a full room and cannot move.                                                                                                |
+| E9  | Rematch offered after a game ends; on accept a fresh game starts with the same seats.                                                       |
 | E8  | Mobile viewport (iPhone/Pixel emulation): click-to-move works.                                                                              |
 
 ### 16.4 Load test
@@ -983,34 +987,35 @@ sequenceDiagram
 
 ## 17. Requirements traceability matrix
 
-| Req                                        | Priority             | Design §     | Main module(s)                                | Tests                                  |
-| ------------------------------------------ | -------------------- | ------------ | --------------------------------------------- | -------------------------------------- |
-| F1 All standard moves                      | Must                 | 6.1          | `core/rules`                                  | T-R1–3, T-R10                          |
-| F2 Highlight legal / reject illegal        | Must                 | 6.1, 8.3     | `core/rules`, `client/components/Board`       | T-R1–3, T-M4, E1                       |
-| F3 Check / mate / stalemate / draws        | Must                 | 6.1, A4      | `core/rules`                                  | T-R4–8                                 |
-| F4 Resign, draw offers                     | Must                 | 10, A11      | `server/rooms/Room`                           | T-M6–7, E5                             |
-| F5 Create room + code                      | Must                 | 7.4, 12      | `server/rooms`, `infra/ids`                   | T-M1, E1                               |
-| F6 Colour + time control                   | Must                 | 7.4, 6.4     | `server/rooms`, `client/screens/CreateDialog` | T-M1, E1                               |
-| F7 Join by code or link                    | Must                 | 7.4, 8.1     | `server/transport`, `client/online`           | T-P2, E1–2                             |
-| F8 Real-time, server-validated moves       | Must                 | 7.3, 11      | `server/transport`, `Room`                    | T-M4, T-P3                             |
-| F9 Reconnection                            | Should               | 7.4, 8.2     | `Room`, `client/online`                       | T-M2, T-P4, E3                         |
-| F10 Opponent status + abandonment          | Should               | 7.5, 7.6, A7 | `Room`                                        | T-M8, E4                               |
-| F11 Reject invalid / expired / full codes  | Must                 | 11.6, A6     | `server/transport`                            | T-P2, T-M1, E2                         |
-| F12 Local two-player                       | Must                 | 8.5          | `client/local`                                | E6                                     |
-| F13 Local undo/redo                        | Should               | 8.5, A9      | `client/local`                                | unit, E6                               |
-| F14 Board flip                             | Could                | 8.5          | `client/local`                                | E6                                     |
-| F15 Bot ≥ 1500 Elo                         | Could                | 8.5, A3      | `client/local/bot.worker`                     | manual: 20 games vs a fixed-Elo engine |
-| F16 Clocks + presets, server-authoritative | Should               | 9            | `core/clock`, `Room`                          | T-C1–6, E1, E3                         |
-| F17 Chat                                   | Could                | 11, 12       | `Room`, `client/components/Chat`              | T-P7                                   |
-| F18 Spectator mode                         | Could                | 7.4          | `Room`                                        | T-M1, E7                               |
-| F19 Online takeback request                | Could                | 10           | `Room`                                        | unit                                   |
-| F20 Accounts                               | Could → out of scope | A2           | —                                             | —                                      |
-| F21 Permanent history                      | Could → out of scope | A2           | —                                             | —                                      |
-| F22 Step through moves                     | Should               | 14           | `client/components/MoveList`                  | E1                                     |
-| F22b Branching review                      | Could                | 14           | `client/review`                               | unit                                   |
-| F23 30-min review window                   | Should               | 7.5, 14      | `RoomManager.sweep`                           | T-M9                                   |
-| F24 PGN export                             | Should               | 14           | `core/pgn`                                    | T-R10, E1                              |
-| NFR 5.1–5.4                                | —                    | 13           | —                                             | §16.4, E8, Lighthouse                  |
+| Req                                                                         | Priority             | Design §     | Main module(s)                                | Tests                                  |
+| --------------------------------------------------------------------------- | -------------------- | ------------ | --------------------------------------------- | -------------------------------------- |
+| F1 All standard moves                                                       | Must                 | 6.1          | `core/rules`                                  | T-R1–3, T-R10                          |
+| F2 Highlight legal / reject illegal                                         | Must                 | 6.1, 8.3     | `core/rules`, `client/components/Board`       | T-R1–3, T-M4, E1                       |
+| F3 Check / mate / stalemate / draws                                         | Must                 | 6.1, A4      | `core/rules`                                  | T-R4–8                                 |
+| F4 Resign, draw offers                                                      | Must                 | 10, A11      | `server/rooms/Room`                           | T-M6–7, E5                             |
+| F5 Create room + code                                                       | Must                 | 7.4, 12      | `server/rooms`, `infra/ids`                   | T-M1, E1                               |
+| F6 Colour + time control                                                    | Must                 | 7.4, 6.4     | `server/rooms`, `client/screens/CreateDialog` | T-M1, E1                               |
+| F7 Join by code or link                                                     | Must                 | 7.4, 8.1     | `server/transport`, `client/online`           | T-P2, E1–2                             |
+| F8 Real-time, server-validated moves                                        | Must                 | 7.3, 11      | `server/transport`, `Room`                    | T-M4, T-P3                             |
+| F9 Reconnection                                                             | Should               | 7.4, 8.2     | `Room`, `client/online`                       | T-M2, T-P4, E3                         |
+| F10 Opponent status + abandonment                                           | Should               | 7.5, 7.6, A7 | `Room`                                        | T-M8, E4                               |
+| F11 Reject invalid / expired / full codes                                   | Must                 | 11.6, A6     | `server/transport`                            | T-P2, T-M1, E2                         |
+| F12 Local two-player                                                        | Must                 | 8.5          | `client/local`                                | E6                                     |
+| F13 Local undo/redo                                                         | Should               | 8.5, A9      | `client/local`                                | unit, E6                               |
+| F14 Board flip                                                              | Could                | 8.5          | `client/local`                                | E6                                     |
+| F15 Bot ≥ 1500 Elo                                                          | Could                | 8.5, A3      | `client/local/bot.worker`                     | manual: 20 games vs a fixed-Elo engine |
+| F16 Clocks + presets, server-authoritative                                  | Should               | 9            | `core/clock`, `Room`                          | T-C1–6, E1, E3                         |
+| F17 Chat                                                                    | Could                | 11, 12       | `Room`, `client/components/Chat`              | T-P7                                   |
+| F18 Spectator mode                                                          | Could                | 7.4          | `Room`                                        | T-M1, E7                               |
+| F19 Online takeback request                                                 | Could                | 10           | `Room`                                        | unit                                   |
+| FX Game-over popup + rematch (client-requested extra, Dec 2026, not in SRS) | new Could            | 10, 11       | `Room`, `client/components/GameOverModal`     | unit, integration, E9                  |
+| F20 Accounts                                                                | Could → out of scope | A2           | —                                             | —                                      |
+| F21 Permanent history                                                       | Could → out of scope | A2           | —                                             | —                                      |
+| F22 Step through moves                                                      | Should               | 14           | `client/components/MoveList`                  | E1                                     |
+| F22b Branching review                                                       | Could                | 14           | `client/review`                               | unit                                   |
+| F23 30-min review window                                                    | Should               | 7.5, 14      | `RoomManager.sweep`                           | T-M9                                   |
+| F24 PGN export                                                              | Should               | 14           | `core/pgn`                                    | T-R10, E1                              |
+| NFR 5.1–5.4                                                                 | —                    | 13           | —                                             | §16.4, E8, Lighthouse                  |
 
 The same IDs are used as GitHub issue labels/titles, so every PR links back to a requirement.
 

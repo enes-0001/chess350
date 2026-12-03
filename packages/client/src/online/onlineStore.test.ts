@@ -19,6 +19,7 @@ const room = (v: number, ply = 0): RoomState => ({
   seatsTaken: { white: true, black: true },
   drawOfferBy: null,
   takebackOfferBy: null,
+  rematchOfferBy: null,
   outcome: null,
   endedAt: null,
 });

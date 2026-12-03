@@ -10,6 +10,7 @@ import { Board } from '../components/Board';
 import { CapturedPieces } from '../components/CapturedPieces';
 import { ChatPanel } from '../components/ChatPanel';
 import { GameClock } from '../components/GameClock';
+import { GameOverModal } from '../components/GameOverModal';
 import { MoveList } from '../components/MoveList';
 import { pgnTimeControl, timeControlLabel } from '../lib/clockText';
 import { downloadText } from '../lib/download';
@@ -79,6 +80,12 @@ function OnlineRoom({ code }: { code: string }) {
   useEffect(() => {
     document.title = `${status} · 350 Chess`;
   }, [status]);
+
+  // Game-over popup (client-requested extra): shown once per finished game.
+  const [resultDismissed, setResultDismissed] = useState(false);
+  useEffect(() => {
+    if (!room?.outcome) setResultDismissed(false);
+  }, [room?.outcome]);
 
   // S4-09: move/capture/check/end sounds on the live position, plus a notify
   // ping when the opponent offers a draw. (Before the early returns: hooks
@@ -334,6 +341,17 @@ function OnlineRoom({ code }: { code: string }) {
           </button>
         )}
       </aside>
+
+      {over && room.outcome && seat !== null && !resultDismissed && (
+        <GameOverModal
+          outcome={room.outcome}
+          turn={live.turn}
+          inCheck={live.inCheck()}
+          rematch={{ by: room.rematchOfferBy, seat }}
+          onRematch={commands.rematch}
+          onClose={() => setResultDismissed(true)}
+        />
+      )}
     </div>
   );
 }
