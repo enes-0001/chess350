@@ -35,6 +35,7 @@ test('E1: create → join in 2nd context → scholar’s mate → both see the r
   }
   await expect(status(page)).toHaveText('Checkmate — White wins');
   await expect(status(p2)).toHaveText('Checkmate — White wins');
+  await page.getByRole('button', { name: 'Close result' }).click();
 
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: /Download PGN/ }).click();
@@ -90,6 +91,29 @@ test('E5: draw offer accepted; resign', async ({ browser, page }) => {
   await second.p2.getByRole('button', { name: 'Resign' }).click();
   await expect(status(page)).toHaveText('White wins — Black resigned');
   await second.ctx2.close();
+});
+
+test('E9: rematch offer accepted starts a fresh game with the same seats', async ({
+  browser,
+  page,
+}) => {
+  const { p2, ctx2 } = await startGame(browser, page);
+  await clickMoves(page, 'e2e4');
+  await clickMoves(p2, 'e7e5');
+  p2.once('dialog', (d) => void d.accept());
+  await p2.getByRole('button', { name: 'Resign' }).click();
+  await expect(page.getByTestId('game-over-modal')).toContainText('White wins');
+
+  await page.getByRole('button', { name: 'Offer rematch' }).click();
+  await expect(page.getByTestId('game-over-modal')).toContainText('waiting for your opponent');
+  await p2.getByTestId('game-over-modal').getByRole('button', { name: 'Accept' }).click();
+  await expect(status(page)).toHaveText('White to move');
+  await expect(movesList(page).getByRole('button')).toHaveCount(0);
+  await expect(page.getByTestId('role')).toHaveText('You play white.');
+  await expect(p2.getByTestId('role')).toHaveText('You play black.');
+  await clickMoves(page, 'd2d4');
+  await expect(movesList(p2).getByRole('button')).toHaveCount(1);
+  await ctx2.close();
 });
 
 test('E7: a spectator joins a full room and cannot move', async ({ browser, page }) => {

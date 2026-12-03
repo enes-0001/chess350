@@ -10,6 +10,7 @@ import {
   fail,
   gameDrawSchema,
   gameMoveSchema,
+  gameRematchSchema,
   gameTakebackSchema,
   handicapStart,
   ok,
@@ -135,6 +136,14 @@ export function registerSocketHandlers(io: Server, deps: SocketDeps): void {
     onCommand(socket, C2S.gameDraw, gameDrawSchema, logger, ({ action }) => {
       const s = seated();
       return 'error' in s ? s.error : s.room.draw(s.color, action);
+    });
+
+    onCommand(socket, C2S.gameRematch, gameRematchSchema, logger, ({ action }) => {
+      const s = seated();
+      if ('error' in s) return s.error;
+      const result = s.room.rematch(s.color, action);
+      if (result.ok) logger.info({ code: s.room.code, color: s.color, action }, 'rematch');
+      return result;
     });
 
     onCommand(socket, C2S.gameTakeback, gameTakebackSchema, logger, () => todo('S5-04'));

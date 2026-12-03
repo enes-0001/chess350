@@ -176,6 +176,68 @@ describe('Room / RoomManager', () => {
     expect(s.room.outcome).toEqual({ result: '1/2-1/2', termination: 'agreement', winner: null });
   });
 
+  it('rematch: offer needs a finished game; accept restarts it; decline clears', () => {
+    const s = started();
+    expect(s.room.rematch('white', 'offer')).toMatchObject({ error: { code: 'NOT_ALLOWED' } });
+
+    play(s.room, 'e2e4 e7e5');
+    expect(s.room.resign('black').ok).toBe(true);
+    expect(s.room.status).toBe('finished');
+
+    expect(s.room.rematch('white', 'offer')).toEqual({ ok: true, data: undefined });
+    expect(s.room.rematchOfferBy).toBe('white');
+    // Accepting your own offer is not a rematch.
+    expect(s.room.rematch('white', 'accept')).toMatchObject({ error: { code: 'NOT_ALLOWED' } });
+    const vBefore = s.room.version;
+    expect(s.room.rematch('black', 'accept')).toEqual({ ok: true, data: undefined });
+    expect(s.room.version).toBeGreaterThan(vBefore);
+
+    // Fresh game, same seats and colours.
+    expect(s.room.status).toBe('active');
+    expect(s.room.game.ply).toBe(0);
+    expect(s.room.outcome).toBeNull();
+    expect(s.room.rematchOfferBy).toBeNull();
+    expect(s.room.colorOf('creator')).toBe('white');
+    expect(s.room.colorOf('guest')).toBe('black');
+
+    // Decline (or withdraw) clears a pending offer.
+    play(s.room, 'e2e4 e7e5');
+    expect(s.room.resign('black').ok).toBe(true);
+    expect(s.room.rematch('black', 'offer').ok).toBe(true);
+    expect(s.room.rematch('black', 'decline').ok).toBe(true);
+    expect(s.room.rematchOfferBy).toBeNull();
+    expect(s.room.rematch('white', 'decline')).toMatchObject({ error: { code: 'NOT_ALLOWED' } });
+  });
+
+  it('rematch: clocks restart and the first-move timer is re-armed', () => {
+    const time = new FakeTime();
+    const manager = new RoomManager({
+      time,
+      scheduler: time,
+      onChange: () => undefined,
+      onClosed: () => undefined,
+    });
+    const created = manager.create({
+      color: 'white',
+      timeControl: { initialMs: 60_000, incrementMs: 1000 },
+    });
+    const { room, token } = created;
+    room.join('creator', token);
+    room.join('guest');
+    play(room, 'e2e4 e7e5');
+    room.move('white', 'd2d4', 2);
+    expect(room.clock?.running).toBe('black');
+    expect(room.rematch('white', 'offer')).toMatchObject({ error: { code: 'NOT_ALLOWED' } });
+    play(room, 'g8f6');
+    room.resign('black');
+    expect(room.rematch('white', 'offer').ok).toBe(true);
+    expect(room.rematch('black', 'accept').ok).toBe(true);
+    expect(room.clock?.whiteMs).toBe(60_000);
+    expect(room.clock?.blackMs).toBe(60_000);
+    expect(room.clock?.running).toBeNull();
+    expect(room.status).toBe('active');
+  });
+
   it.todo('T-M8: abandon after 60 s; reconnect at 59 s cancels it; both disconnected → no result');
 
   it('T-M9: sweep deletes finished rooms after 30 min and inactive rooms after 24 h', () => {

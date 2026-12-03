@@ -9,6 +9,7 @@ export const C2S = {
   gameResign: 'game:resign',
   gameAbort: 'game:abort',
   gameDraw: 'game:draw',
+  gameRematch: 'game:rematch',
   gameTakeback: 'game:takeback',
   chatSend: 'chat:send',
 } as const;

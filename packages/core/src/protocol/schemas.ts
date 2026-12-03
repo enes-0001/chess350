@@ -58,6 +58,10 @@ export const gameDrawSchema = z.object({
   action: z.enum(['offer', 'accept', 'decline']),
 });
 
+export const gameRematchSchema = z.object({
+  action: z.enum(['offer', 'accept', 'decline']),
+});
+
 export const gameTakebackSchema = z.object({
   action: z.enum(['request', 'accept', 'decline']),
 });
@@ -70,5 +74,6 @@ export type RoomCreatePayload = z.infer<typeof roomCreateSchema>;
 export type RoomJoinPayload = z.infer<typeof roomJoinSchema>;
 export type GameMovePayload = z.infer<typeof gameMoveSchema>;
 export type GameDrawPayload = z.infer<typeof gameDrawSchema>;
+export type GameRematchPayload = z.infer<typeof gameRematchSchema>;
 export type GameTakebackPayload = z.infer<typeof gameTakebackSchema>;
 export type ChatSendPayload = z.infer<typeof chatSendSchema>;

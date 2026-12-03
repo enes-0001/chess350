@@ -584,6 +584,50 @@ button.link {
   flex: 0 0 auto;
 }
 
+/* ---- game-over popup (client-requested extra, Dec 2026) ---- */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.modal {
+  position: relative;
+  display: grid;
+  gap: 12px;
+  width: min(100%, 360px);
+  padding: 20px 16px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  text-align: center;
+}
+
+.modal-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1rem;
+}
+
+.modal-close:hover {
+  color: var(--text);
+}
+
+.modal-result {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
 /* ---- chat (S5-01) ---- */
 .chat {
   min-width: 0;

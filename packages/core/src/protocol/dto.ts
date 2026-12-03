@@ -45,6 +45,8 @@ export interface RoomState {
   seatsTaken: { white: boolean; black: boolean };
   drawOfferBy: Color | null;
   takebackOfferBy: Color | null;
+  /** Pending rematch offer (client-requested extra, Dec 2026). Null when none. */
+  rematchOfferBy: Color | null;
   outcome: Outcome | null;
   endedAt: number | null;
   /** Only included in the room:join ack, not in every snapshot. */
